@@ -10,26 +10,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,9 +45,14 @@ import com.mockmate.app.core.network.RoleDto
 import com.mockmate.app.core.network.SnapshotDto
 import com.mockmate.app.ui.AppState
 import com.mockmate.app.ui.AppViewModel
+import com.mockmate.app.ui.components.BrandMark
 import com.mockmate.app.ui.components.EmptyHint
 import com.mockmate.app.ui.components.InfoCard
+import com.mockmate.app.ui.components.InsetPanel
 import com.mockmate.app.ui.components.KeyValueRow
+import com.mockmate.app.ui.components.PorcelainChoiceChip
+import com.mockmate.app.ui.components.PorcelainDialog
+import com.mockmate.app.ui.components.PorcelainTopBar
 import com.mockmate.app.ui.components.PreparationStepHeader
 import com.mockmate.app.ui.components.PrimaryAction
 import com.mockmate.app.ui.components.SecondaryAction
@@ -110,8 +114,8 @@ fun rememberFilePicker(onPicked: (Uri, String, String) -> Unit): () -> Unit {
 fun PreparationListScreen(vm: AppViewModel, state: AppState) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("MockMate 准备列表", fontWeight = FontWeight.SemiBold) },
+            PorcelainTopBar(
+                title = { Text("面搭", fontWeight = FontWeight.Bold) },
                 actions = {
                     TextButton(onClick = { vm.refreshPreparations() }) { Text("刷新") }
                     TextButton(onClick = { vm.logout() }) { Text("退出") }
@@ -124,41 +128,47 @@ fun PreparationListScreen(vm: AppViewModel, state: AppState) {
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Spacer(Modifier.height(4.dp))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text(
-                                    "欢迎回来，${state.account?.username ?: "候选人"}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    "当前账号：${state.account?.username ?: ""}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            StatusChip("4 步完成模拟面试", MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("面试准备", style = MaterialTheme.typography.headlineMedium)
+                        state.account?.username?.let { username ->
+                            Text(
+                                "欢迎回来，$username",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        Spacer(Modifier.height(10.dp))
-                        PrimaryAction("新建面试准备", onClick = { vm.startNewPreparation() })
-                        Spacer(Modifier.height(8.dp))
-                        SecondaryAction("面试记录", onClick = { vm.openInterviewHistory() })
                     }
+                    BrandMark(Modifier.size(78.dp))
+                }
+            }
+            item {
+                InfoCard(title = "开始准备") {
+                    PrimaryAction("新建面试准备", onClick = { vm.startNewPreparation() })
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryAction("面试记录", onClick = { vm.openInterviewHistory() })
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("我的准备", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${state.preparations.size} 份",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             if (state.preparations.isEmpty()) {
@@ -170,15 +180,6 @@ fun PreparationListScreen(vm: AppViewModel, state: AppState) {
                     roles = state.roles,
                     onOpen = { vm.openPreparation(prep.id) },
                 )
-            }
-            item {
-                Text(
-                    "计划保存后，退出或杀进程再登录仍可从本列表读回同一计划；本页不展示题干与答案。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
-                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -195,8 +196,8 @@ private fun PreparationCard(
     val jdOk = prep.jd_snapshot_id != null
     val planOk = prep.current_plan_id != null
     val nextStepHint = when {
-        planOk -> "✓ 已生成面试计划，打开后可直接开始模拟面试"
-        resumeOk && jdOk && prep.match_report_id != null -> "下一步：生成 3+3 面试计划"
+        planOk -> "已生成面试计划，可打开查看"
+        resumeOk && jdOk && prep.match_report_id != null -> "下一步：生成面试计划"
         resumeOk && jdOk -> "下一步：执行岗位匹配度分析"
         !resumeOk && !jdOk -> "下一步：上传并确认简历与岗位 JD"
         !resumeOk -> "下一步：补充并确认个人简历"
@@ -242,7 +243,7 @@ private fun PreparationCard(
 fun SetupScreen(vm: AppViewModel, state: AppState, preparationId: String?) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = {
                     Text(
                         if (preparationId == null) "新建面试准备" else "准备设置与材料",
@@ -268,6 +269,7 @@ fun SetupScreen(vm: AppViewModel, state: AppState, preparationId: String?) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NewPreparationPanel(vm: AppViewModel, state: AppState, modifier: Modifier) {
     val enabledRoles = state.roles.filter { it.enabled }
@@ -317,10 +319,10 @@ private fun NewPreparationPanel(vm: AppViewModel, state: AppState, modifier: Mod
                     Spacer(Modifier.height(4.dp))
                     enabledRoles.forEach { item ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            FilterChip(
+                            PorcelainChoiceChip(
                                 selected = roleId == item.id,
                                 onClick = { roleId = item.id },
-                                label = { Text(item.name) },
+                                label = item.name,
                             )
                             if (item.sample_only) {
                                 Spacer(Modifier.padding(horizontal = 4.dp))
@@ -330,23 +332,29 @@ private fun NewPreparationPanel(vm: AppViewModel, state: AppState, modifier: Mod
                     }
                     Spacer(Modifier.height(8.dp))
                     Text("招聘级别", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         levels.forEach { item ->
-                            FilterChip(
+                            PorcelainChoiceChip(
                                 selected = level == item,
                                 onClick = { level = item },
-                                label = { Text(levelLabel(item)) },
+                                label = levelLabel(item),
                             )
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text("主问题数量（题库与生成各半）", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         listOf(2, 4, 6).forEach { value ->
-                            FilterChip(
+                            PorcelainChoiceChip(
                                 selected = count == value,
                                 onClick = { count = value },
-                                label = { Text("$value 题（${value / 2}+${value / 2}）") },
+                                label = "$value 题（${value / 2}+${value / 2}）",
                             )
                         }
                     }
@@ -372,6 +380,7 @@ private fun NewPreparationPanel(vm: AppViewModel, state: AppState, modifier: Mod
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExistingPreparationPanel(
     vm: AppViewModel,
@@ -422,41 +431,46 @@ private fun ExistingPreparationPanel(
             InfoCard(
                 title = "本次准备",
                 subtitle = "修改岗位/级别/题量或材料会提升版本并使旧匹配、旧计划失效",
-                headerTrailing = {
-                    StatusChip(
-                        "${roleDisplayName(roleId, state.roles)} · ${levelLabel(level)} · $count 题",
-                        MaterialTheme.colorScheme.primary,
-                    )
-                },
             ) {
+                StatusChip(
+                    "${roleDisplayName(roleId, state.roles)} · ${levelLabel(level)} · $count 题",
+                    MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(10.dp))
                 if (enabledRoles.isEmpty()) {
                     Text("没有启用岗位，请返回列表。", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("目标岗位", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         enabledRoles.forEach { item ->
-                            FilterChip(
+                            PorcelainChoiceChip(
                                 selected = roleId == item.id,
                                 onClick = { roleId = item.id },
-                                label = { Text(item.name) },
+                                label = item.name,
                             )
                         }
                     }
                     val levels = enabledRoles.firstOrNull { it.id == roleId }?.levels ?: listOf("intern")
                     Text("级别与主问题题量（题库题 + AI 题各半）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         levels.forEach { item ->
-                            FilterChip(
+                            PorcelainChoiceChip(
                                 selected = level == item,
                                 onClick = { level = item },
-                                label = { Text(levelLabel(item)) },
+                                label = levelLabel(item),
                             )
                         }
                         listOf(2, 4, 6).forEach { value ->
-                            FilterChip(
+                            PorcelainChoiceChip(
                                 selected = count == value,
                                 onClick = { count = value },
-                                label = { Text("$value 题") },
+                                label = "$value 题",
                             )
                         }
                     }
@@ -505,12 +519,7 @@ private fun ExistingPreparationPanel(
                 title = "下一步",
                 accentColor = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.background,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                InsetPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = if (prep.resume_snapshot_id != null) "✓ 1. 个人简历已核对并绑定" else "○ 1. 待添加并核对确认「个人简历」",
@@ -551,7 +560,7 @@ private fun ExistingPreparationPanel(
     }
 
     if (showDelete) {
-        AlertDialog(
+        PorcelainDialog(
             onDismissRequest = { showDelete = false },
             title = { Text("删除准备？") },
             text = { Text("将删除该准备的匹配、计划与任务记录；已确认材料版本会保留在材料库。") },
@@ -595,12 +604,7 @@ private fun MaterialSlotCard(
         },
     ) {
         if (snapshot != null) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            InsetPanel(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {
                     KeyValueRow("标题", snapshot.title)
                     KeyValueRow("版本", "revision ${snapshot.source_revision}")
@@ -608,7 +612,10 @@ private fun MaterialSlotCard(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 AssistChip(
                     onClick = { onOpenReview(snapshot.material_id) },
                     label = { Text("查看/核对") },

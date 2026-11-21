@@ -7,7 +7,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,12 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +71,10 @@ import com.mockmate.app.ui.components.ConsentDialog
 import com.mockmate.app.ui.components.DeveloperDiagnosticPanel
 import com.mockmate.app.ui.components.EmptyHint
 import com.mockmate.app.ui.components.InfoCard
+import com.mockmate.app.ui.components.InsetPanel
 import com.mockmate.app.ui.components.KeyValueRow
+import com.mockmate.app.ui.components.PorcelainTextField
+import com.mockmate.app.ui.components.PorcelainTopBar
 import com.mockmate.app.ui.components.PrimaryAction
 import com.mockmate.app.ui.components.SecondaryAction
 import com.mockmate.app.ui.components.StatusChip
@@ -121,7 +125,7 @@ private fun verdictLabel(verdict: String): String = when (verdict) {
 fun InterviewHistoryScreen(vm: AppViewModel, state: AppState) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text("面试记录") },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
                 actions = { TextButton(onClick = { vm.loadInterviewHistory(false) }) { Text("刷新") } },
@@ -170,13 +174,17 @@ fun InterviewHistoryScreen(vm: AppViewModel, state: AppState) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InterviewHistoryCard(item: InterviewHistoryItemDto, onOpen: () -> Unit) {
     InfoCard(
         title = "${item.role_id} · ${levelLabel(item.level)} · ${item.main_question_count} 题",
         subtitle = "开场 ${item.started_at}",
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             StatusChip(interviewStatusLabel(item.status), MaterialTheme.colorScheme.primary)
             StatusChip(if (item.mode == "voice") "语音场" else "文字场", MaterialTheme.colorScheme.secondary)
             StatusChip("已答 ${item.answered_main_count}/${item.main_question_count}")
@@ -197,7 +205,7 @@ private fun InterviewHistoryCard(item: InterviewHistoryItemDto, onOpen: () -> Un
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun InterviewRoomScreen(vm: AppViewModel, state: AppState, sessionId: String) {
     val detail = state.interviewDetail?.takeIf { it.session_id == sessionId }
@@ -272,7 +280,7 @@ fun InterviewRoomScreen(vm: AppViewModel, state: AppState, sessionId: String) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text(if (detail?.mode == "voice") "语音模拟面试" else "文字模拟面试") },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
                 actions = { TextButton(onClick = { vm.loadInterview(sessionId) }) { Text("刷新") } },
@@ -327,7 +335,10 @@ fun InterviewRoomScreen(vm: AppViewModel, state: AppState, sessionId: String) {
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         StatusChip(if (detail.mode == "voice") "语音场" else "文字场", MaterialTheme.colorScheme.secondary)
                         StatusChip(interviewStatusLabel(detail.status), MaterialTheme.colorScheme.primary)
                         StatusChip("已答 ${detail.answered_main_count}/${detail.plan_summary.main_question_count}")
@@ -475,12 +486,7 @@ private fun TurnCard(turn: InterviewTurnDto) {
         )
         turn.answer?.let { answer ->
             Spacer(Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            InsetPanel(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {
                     Text(
                         "我的回答",
@@ -578,12 +584,7 @@ private fun AnswerCard(
             TextButton(onClick = onLeaveVoiceFallback) { Text("返回语音作答") }
             Spacer(Modifier.height(4.dp))
         }
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        InsetPanel(Modifier.fillMaxWidth()) {
             Text(
                 text = turn.prompt,
                 style = MaterialTheme.typography.bodyMedium,
@@ -592,7 +593,7 @@ private fun AnswerCard(
             )
         }
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
+        PorcelainTextField(
             value = text,
             onValueChange = onTextChange,
             modifier = Modifier.fillMaxWidth(),
@@ -626,6 +627,7 @@ private fun AnswerCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VoiceAnswerCard(
     state: AppState,
@@ -673,12 +675,7 @@ private fun VoiceAnswerCard(
             )
         },
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        InsetPanel(Modifier.fillMaxWidth()) {
             Text(
                 text = turn.prompt,
                 style = MaterialTheme.typography.bodyMedium,
@@ -716,7 +713,10 @@ private fun VoiceAnswerCard(
                 SecondaryAction("停止播放", onClick = onStopPlayback)
             }
             VoicePhase.RECORDING -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     StatusChip("录音中", MaterialTheme.colorScheme.error)
                     StatusChip("剩余 ${state.voiceRemainingSeconds}s", MaterialTheme.colorScheme.primary)
                     StatusChip("已录 ${state.voiceRecordedSeconds}s")
@@ -783,12 +783,7 @@ private fun VoiceAnswerCard(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.background,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                InsetPanel(Modifier.fillMaxWidth()) {
                     Text(
                         transcript?.text.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
@@ -801,7 +796,7 @@ private fun VoiceAnswerCard(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
-                OutlinedTextField(
+                PorcelainTextField(
                     value = state.voiceReviewText,
                     onValueChange = onReviewChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -1053,7 +1048,7 @@ fun InterviewReportScreen(vm: AppViewModel, state: AppState, sessionId: String) 
     val report = state.interviewReport?.takeIf { it.session_id == sessionId }
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text("面试报告") },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
                 actions = {
@@ -1088,7 +1083,7 @@ fun InterviewReportScreen(vm: AppViewModel, state: AppState, sessionId: String) 
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun InterviewReportBody(
     report: InterviewReportDto,
@@ -1097,7 +1092,7 @@ internal fun InterviewReportBody(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
-    answerTextStyle: TextStyle = MaterialTheme.typography.bodySmall,
+    answerTextStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     onAnswerLayoutCaptured: ((String, TextLayoutResult) -> Unit)? = null,
 ) {
     val answerRequester = remember { BringIntoViewRequester() }
@@ -1164,7 +1159,10 @@ internal fun InterviewReportBody(
                 title = "报告概览",
                 subtitle = "报告 ${report.report_id.take(8)}… · ${report.created_at}",
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     StatusChip(qualityLabel(report.quality), MaterialTheme.colorScheme.primary)
                     StatusChip(
                         if (report.end_reason == "early_finish") "提前结束" else "正常收尾",
@@ -1202,13 +1200,15 @@ internal fun InterviewReportBody(
         if (report.strengths.isNotEmpty()) {
             item {
                 InfoCard(title = "优势（引用题目与原话）") {
-                    report.strengths.forEach { finding ->
-                        Text("• ${finding.text}", style = MaterialTheme.typography.bodySmall)
-                        finding.evidence.forEach { evidence ->
-                            TextButton(
-                                onClick = { jumpToEvidence(evidence.answer_id, evidence.quote) }
-                            ) {
-                                Text("原话：${evidence.quote}")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        report.strengths.forEach { finding ->
+                            Text("• ${finding.text}", style = MaterialTheme.typography.bodyMedium)
+                            finding.evidence.forEach { evidence ->
+                                TextButton(
+                                    onClick = { jumpToEvidence(evidence.answer_id, evidence.quote) }
+                                ) {
+                                    Text("原话：${evidence.quote}", style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
                     }
@@ -1218,13 +1218,15 @@ internal fun InterviewReportBody(
         if (report.improvements.isNotEmpty()) {
             item {
                 InfoCard(title = "待改进与练习方向") {
-                    report.improvements.forEach { finding ->
-                        Text("• ${finding.text}", style = MaterialTheme.typography.bodySmall)
-                        finding.evidence.forEach { evidence ->
-                            TextButton(
-                                onClick = { jumpToEvidence(evidence.answer_id, evidence.quote) }
-                            ) {
-                                Text("原话：${evidence.quote}")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        report.improvements.forEach { finding ->
+                            Text("• ${finding.text}", style = MaterialTheme.typography.bodyMedium)
+                            finding.evidence.forEach { evidence ->
+                                TextButton(
+                                    onClick = { jumpToEvidence(evidence.answer_id, evidence.quote) }
+                                ) {
+                                    Text("原话：${evidence.quote}", style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
                     }
@@ -1324,43 +1326,45 @@ private fun ReportQuestionCard(
             Text("单题分：$it / 100", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
         }
         if (question.turns.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            question.turns.forEach { turn ->
+            Spacer(Modifier.height(14.dp))
+            question.turns.forEachIndexed { index, turn ->
+                if (index > 0) Spacer(Modifier.height(14.dp))
                 Text(
                     if (turn.kind == "follow_up") "追问：${turn.prompt}" else "主问题：${turn.prompt}",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
                 )
                 turn.answer?.let { answer ->
                     val selected = answer.answer_id == selectedAnswer
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusChip(
-                            when (answer.input_source) {
-                                "asr" -> "来源：语音转写（原样提交）"
-                                "asr_corrected" -> "来源：语音转写（人工核对）"
-                                else -> "来源：文字输入"
-                            },
-                            MaterialTheme.colorScheme.secondary,
-                        )
-                    }
-                    Column(Modifier.fillMaxWidth()) {
-                        AnswerText(
-                            answerId = answer.answer_id,
-                            text = answer.text,
-                            quote = if (selected) selectedQuote else null,
-                            selected = selected,
-                            requester = answerRequester,
-                            style = answerTextStyle,
-                            onSelectedAnswerLayout = onSelectedAnswerLayout,
-                            onSelectedAnswerDisposed = onSelectedAnswerDisposed,
-                        )
+                    Spacer(Modifier.height(8.dp))
+                    StatusChip(
+                        when (answer.input_source) {
+                            "asr" -> "来源：语音转写（原样提交）"
+                            "asr_corrected" -> "来源：语音转写（人工核对）"
+                            else -> "来源：文字输入"
+                        },
+                        MaterialTheme.colorScheme.secondary,
+                    )
+                    InsetPanel(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Box(Modifier.padding(12.dp)) {
+                            AnswerText(
+                                answerId = answer.answer_id,
+                                text = answer.text,
+                                quote = if (selected) selectedQuote else null,
+                                selected = selected,
+                                requester = answerRequester,
+                                style = answerTextStyle,
+                                onSelectedAnswerLayout = onSelectedAnswerLayout,
+                                onSelectedAnswerDisposed = onSelectedAnswerDisposed,
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
             }
         }
         if (question.dimensions.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text("维度结果", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(16.dp))
+            Text("维度结果", style = MaterialTheme.typography.titleSmall)
             question.dimensions.forEach { dim -> DimensionRow(dim, onJump) }
         }
         question.follow_up_outcome?.let {
@@ -1383,7 +1387,7 @@ private fun AnswerText(
     onSelectedAnswerDisposed: (String) -> Unit,
 ) {
     val color = if (selected) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.onSurfaceVariant
+    else MaterialTheme.colorScheme.onSurface
     val range = remember(text, quote, selected) {
         if (selected) quoteRange(text, quote.orEmpty()) else null
     }
@@ -1434,13 +1438,20 @@ private fun AnswerText(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DimensionRow(
     dim: InterviewDimensionResultDto,
     onJump: (String, String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             StatusChip(
                 dim.name,
                 if (dim.verdict == "scored") MaterialTheme.colorScheme.primary
@@ -1450,18 +1461,18 @@ private fun DimensionRow(
             dim.score?.let { StatusChip("$it/4") }
         }
         if (dim.explanation.isNotBlank()) {
-            Text(dim.explanation, style = MaterialTheme.typography.bodySmall)
+            Text(dim.explanation, style = MaterialTheme.typography.bodyMedium)
         }
         if (dim.improvement.isNotBlank()) {
             Text(
                 "改进：${dim.improvement}",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         dim.evidence.forEach { evidence ->
             TextButton(onClick = { onJump(evidence.answer_id, evidence.quote) }) {
-                Text("证据：${evidence.quote}")
+                Text("证据：${evidence.quote}", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -1,6 +1,8 @@
 package com.mockmate.app
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -538,8 +540,15 @@ class SkillSelectorUiTest {
             composeRule.onAllNodesWithText("不可用标签").fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithText("Java 并发").performScrollTo().assertIsDisplayed()
+        val extracted = composeRule.onNodeWithText("自动提取")
+        val manual = composeRule.onNodeWithText("我手动确认")
+        extracted.performScrollTo().assertIsSelected()
+        manual.performScrollTo().performClick().assertIsSelected()
+        extracted.assertIsNotSelected()
+        extracted.performScrollTo().performClick().assertIsSelected()
+        manual.assertIsNotSelected()
         composeRule.onNodeWithText("确认并保存为不可变版本").performScrollTo().performClick()
-        composeRule.waitUntil(5_000) { confirmBodies.size >= 1 }
+        composeRule.waitUntil(5_000) { confirmBodies.size >= 1 && !vm.state.value.loading }
         val firstSkill = confirmBodies[0]["profile"]!!.jsonObject["skills"]!!.jsonArray[0].jsonObject
         assertEquals("java.concurrency", firstSkill["code"]?.jsonPrimitive?.content)
 
@@ -571,6 +580,7 @@ class SkillSelectorUiTest {
             created_at = "2026-11-18T00:00:00Z",
             updated_at = "2026-11-18T00:00:00Z",
         )
+        val logoutCalls = AtomicInteger()
         val vm = AppViewModel(
             sessionStore = InMemorySessionStore(),
             drafts = InMemoryDraftStorage(),
@@ -579,7 +589,12 @@ class SkillSelectorUiTest {
             httpEngine = FakeHttpEngine { request ->
                 when (request.url.encodedPath) {
                     "/v1/auth/login" -> HttpStatusCode.OK to loginJson()
-                    "/v1/roles", "/v1/preparations", "/v1/materials" -> HttpStatusCode.OK to """{"items":[]}"""
+                    "/v1/auth/logout" -> {
+                        logoutCalls.incrementAndGet()
+                        HttpStatusCode.NoContent to ""
+                    }
+                    "/v1/roles", "/v1/materials" -> HttpStatusCode.OK to """{"items":[]}"""
+                    "/v1/preparations" -> HttpStatusCode.OK to """{"items":[${json.encodeToString(prep)}]}"""
                     "/v1/preparations/prep-1" -> HttpStatusCode.OK to json.encodeToString(prep)
                     "/v1/preparations/prep-1/generate-plan" -> HttpStatusCode.Conflict to json.encodeToString(
                         ErrorEnvelope(
@@ -599,10 +614,25 @@ class SkillSelectorUiTest {
 
         composeRule.setContent { AppRoot(vm) }
         authenticateAndWait(vm)
-        composeRule.runOnUiThread { vm.openPreparation("prep-1") }
-        composeRule.waitUntil(5_000) { vm.state.value.stack.last() == Screen.Setup("prep-1") }
-        composeRule.runOnUiThread { vm.openPlan("prep-1") }
+        composeRule.onNodeWithText("我的").performClick()
+        composeRule.onNodeWithText("tester").assertIsDisplayed()
+        composeRule.onNodeWithText("跟随系统").assertIsDisplayed()
+        composeRule.onNodeWithText("数据与授权说明").performScrollTo().performClick()
+        composeRule.onNodeWithText("录音会发送给语音服务", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("我知道了").performClick()
+        composeRule.onNodeWithText("材料").performClick()
+        composeRule.onNodeWithText("材料库").assertIsDisplayed()
+        composeRule.onNodeWithText("岗位 JD").performClick()
+        composeRule.onNodeWithText("还没有 JD材料。").assertIsDisplayed()
+        composeRule.onNodeWithText("记录").performClick()
+        composeRule.onNodeWithText("面试记录").assertIsDisplayed()
 
+        composeRule.waitUntil(5_000) { vm.state.value.preparations.singleOrNull()?.id == "prep-1" }
+        composeRule.onNodeWithText("计划").performClick()
+        composeRule.waitUntil(5_000) {
+            vm.state.value.stack.last() == Screen.PlanHub("prep-1") &&
+                vm.state.value.preparation?.id == "prep-1"
+        }
         composeRule.onNodeWithText("生成计划").performClick()
         composeRule.onNodeWithText("同意并继续").performClick()
         composeRule.waitUntil(5_000) {
@@ -612,6 +642,17 @@ class SkillSelectorUiTest {
         composeRule.onNodeWithText("回到准备检查材料关联").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("回到设置选择较少主问题（可选 2 题）").performScrollTo().performClick()
         composeRule.waitUntil(5_000) { vm.state.value.stack.last() == Screen.Setup("prep-1") }
+        composeRule.onNodeWithText("我的").performClick()
+        composeRule.onNodeWithText("退出登录").performScrollTo().performClick()
+        composeRule.onNodeWithText("取消").performClick()
+        composeRule.onNodeWithText("tester").assertIsDisplayed()
+        assertEquals(0, logoutCalls.get())
+        composeRule.onNodeWithText("退出登录").performScrollTo().performClick()
+        composeRule.onNodeWithText("确认退出").performClick()
+        composeRule.waitUntil(5_000) {
+            vm.state.value.stack.last() == Screen.Auth && logoutCalls.get() == 1
+        }
+        composeRule.onNodeWithText("没有账号？注册").assertIsDisplayed()
         composeRule.runOnUiThread { vm.closeForTest() }
     }
 }

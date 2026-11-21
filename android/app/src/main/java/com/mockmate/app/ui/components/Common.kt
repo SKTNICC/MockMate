@@ -11,21 +11,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -56,6 +55,7 @@ import com.mockmate.app.ui.ErrorDiagnosticsMapper
 import com.mockmate.app.ui.FriendlyErrorInfo
 import com.mockmate.app.ui.OngoingStatus
 import com.mockmate.app.ui.UiMessage
+import com.mockmate.app.ui.theme.LocalPorcelainColors
 import kotlinx.coroutines.delay
 
 @Composable
@@ -67,43 +67,35 @@ fun InfoCard(
     headerTrailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val borderColor = accentColor?.copy(alpha = 0.45f)
-        ?: MaterialTheme.colorScheme.outlineVariant
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, borderColor),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp),
+    Box(
+        modifier.fillMaxWidth().porcelain(
+            radius = 18.dp,
+            edge = accentColor?.copy(alpha = 0.36f) ?: Color.Unspecified,
+        ),
     ) {
-        Column(Modifier.padding(15.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accentColor ?: MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (headerTrailing != null) {
-                    Spacer(Modifier.width(8.dp))
-                    headerTrailing()
-                }
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                headerTrailing?.invoke()
             }
-            Spacer(Modifier.height(10.dp))
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             content()
         }
     }
@@ -125,45 +117,53 @@ fun PreparationStepHeader(
     val steps = listOf(
         Triple(1, "准备材料", materialsReady),
         Triple(2, "匹配分析", matchReady),
-        Triple(3, "生成计划", planConfirmed),
+        Triple(3, "面试计划", planConfirmed),
         Triple(4, "模拟面试", false),
     )
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
+    val scheme = MaterialTheme.colorScheme
+    InsetPanel(modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            steps.forEachIndexed { index, (stepNum, label, completed) ->
+            steps.forEach { (stepNum, label, completed) ->
                 val isCurrent = currentStep == stepNum
                 val clickable = onSelectStep != null && !isCurrent && (stepNum == 1 ||
                     (stepNum == 2 && materialsReady) ||
                     (stepNum == 3 && materialsReady))
                 val badgeBg = when {
                     isCurrent -> MaterialTheme.colorScheme.primary
-                    completed -> MaterialTheme.colorScheme.secondary
-                    else -> MaterialTheme.colorScheme.outlineVariant
+                    completed -> MaterialTheme.colorScheme.secondaryContainer
+                    else -> MaterialTheme.colorScheme.surface
                 }
                 val badgeFg = when {
                     isCurrent -> MaterialTheme.colorScheme.onPrimary
-                    completed -> MaterialTheme.colorScheme.onSecondary
+                    completed -> MaterialTheme.colorScheme.onSecondaryContainer
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 val textColor = when {
-                    isCurrent -> MaterialTheme.colorScheme.primary
+                    isCurrent -> MaterialTheme.colorScheme.onPrimaryContainer
                     completed -> MaterialTheme.colorScheme.onSurface
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                val currentSlot = if (isCurrent) {
+                    Modifier.porcelain(
+                        radius = 9.dp,
+                        inset = true,
+                        insetTint = scheme.primaryContainer,
+                        edge = scheme.primary.copy(alpha = 0.38f),
+                    )
+                } else {
+                    Modifier
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 58.dp)
+                        .then(currentSlot)
+                        .clip(RoundedCornerShape(9.dp))
                         .then(
                             if (clickable) Modifier.clickable { onSelectStep?.invoke(stepNum) }
                             else Modifier
@@ -172,8 +172,10 @@ fun PreparationStepHeader(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
-                            .background(badgeBg, CircleShape),
+                            .sizeIn(minWidth = 24.dp, minHeight = 24.dp)
+                            .background(badgeBg, CircleShape)
+                            .border(1.dp, LocalPorcelainColors.current.highlight, CircleShape)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -183,19 +185,12 @@ fun PreparationStepHeader(
                             color = badgeFg,
                         )
                     }
-                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                         color = textColor,
-                    )
-                }
-                if (index < steps.lastIndex) {
-                    Text(
-                        text = "›",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.outline,
                     )
                 }
             }
@@ -208,17 +203,19 @@ fun KeyValueRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
             label,
-            modifier = Modifier.width(88.dp),
+            modifier = Modifier.weight(0.32f),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             value,
+            modifier = Modifier.weight(0.68f),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -227,6 +224,8 @@ fun KeyValueRow(label: String, value: String) {
 
 @Composable
 fun StatusChip(text: String, color: Color = MaterialTheme.colorScheme.primary) {
+    val colors = MaterialTheme.colorScheme
+    val textColor = if (color == colors.primary) colors.onPrimaryContainer else color
     Surface(
         shape = RoundedCornerShape(50),
         color = color.copy(alpha = 0.14f),
@@ -234,10 +233,10 @@ fun StatusChip(text: String, color: Color = MaterialTheme.colorScheme.primary) {
     ) {
         Text(
             text,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
-            color = color,
+            color = textColor,
         )
     }
 }
@@ -522,11 +521,11 @@ fun ConsentDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    PorcelainDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = { Button(onClick = onConfirm) { Text(confirmLabel) } },
+        confirmButton = { PorcelainButton(confirmLabel, onClick = onConfirm) },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }
@@ -538,15 +537,7 @@ fun PrimaryAction(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        colors = ButtonDefaults.buttonColors(),
-    ) {
-        Text(text, fontWeight = FontWeight.Medium)
-    }
+    PorcelainButton(text, onClick, modifier.fillMaxWidth(), enabled)
 }
 
 @Composable
@@ -556,13 +547,31 @@ fun SecondaryAction(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedButton(
+    PorcelainButton(text, onClick, modifier.fillMaxWidth(), enabled, primary = false)
+}
+
+@Composable
+internal fun PorcelainButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    primary: Boolean = true,
+) {
+    val decoration = if (enabled) modifier.porcelain(13.dp, depth = if (primary) 3.5.dp else 2.4.dp, blue = primary) else modifier
+    Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        modifier = decoration.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(13.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            contentColor = if (primary) Color.White else MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
     ) {
-        Text(text)
+        Text(text, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -654,19 +663,12 @@ fun LoadingRow(label: String) {
 
 @Composable
 fun EmptyHint(text: String) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).porcelain(18.dp)) {
         Text(
             text,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

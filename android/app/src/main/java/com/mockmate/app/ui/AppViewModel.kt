@@ -17,22 +17,22 @@ import com.mockmate.app.core.audio.VoiceServices
 import com.mockmate.app.core.audio.VoiceTakeMeta
 import com.mockmate.app.core.audio.VoiceTakeRead
 import com.mockmate.app.core.audio.VoiceTakeStore
+import com.mockmate.app.core.network.InterviewDetailDto
+import com.mockmate.app.core.network.InterviewHistoryItemDto
+import com.mockmate.app.core.network.InterviewReceiptDto
+import com.mockmate.app.core.network.InterviewReportDto
 import com.mockmate.app.core.network.JdTemplateDto
 import com.mockmate.app.core.network.JobDto
-import com.mockmate.app.core.network.MaterialDraftDto
 import com.mockmate.app.core.network.MatchReportDto
+import com.mockmate.app.core.network.MaterialDraftDto
 import com.mockmate.app.core.network.MockMateApi
 import com.mockmate.app.core.network.PreparationDto
 import com.mockmate.app.core.network.PublicPlanDto
 import com.mockmate.app.core.network.RoleDto
 import com.mockmate.app.core.network.SkillCodeDto
 import com.mockmate.app.core.network.SnapshotDto
-import com.mockmate.app.core.network.UserDto
-import com.mockmate.app.core.network.InterviewDetailDto
-import com.mockmate.app.core.network.InterviewHistoryItemDto
-import com.mockmate.app.core.network.InterviewReceiptDto
-import com.mockmate.app.core.network.InterviewReportDto
 import com.mockmate.app.core.network.SpeechAssetDto
+import com.mockmate.app.core.network.UserDto
 import com.mockmate.app.core.network.VoiceConfigDto
 import com.mockmate.app.core.network.VoiceDraftDto
 import com.mockmate.app.core.network.VoiceTranscriptDto
@@ -172,13 +172,15 @@ sealed interface Screen {
     data object Auth : Screen
     data object PreparationList : Screen
     data class Setup(val preparationId: String?) : Screen
-    data class Library(val kind: String, val preparationId: String) : Screen
-    data class Editor(val kind: String, val materialId: String?, val preparationId: String) : Screen
-    data class Review(val materialId: String, val preparationId: String) : Screen
-    data class Templates(val preparationId: String) : Screen
+    data class Library(val kind: String, val preparationId: String?) : Screen
+    data class Editor(val kind: String, val materialId: String?, val preparationId: String?) : Screen
+    data class Review(val materialId: String, val preparationId: String?) : Screen
+    data class Templates(val preparationId: String?) : Screen
     data class Match(val preparationId: String) : Screen
+    data object PlanList : Screen
     data class PlanHub(val preparationId: String) : Screen
     data object InterviewHistory : Screen
+    data object Profile : Screen
     data class InterviewRoom(val sessionId: String) : Screen
     data class InterviewReport(val sessionId: String) : Screen
 }
@@ -960,6 +962,51 @@ class AppViewModel internal constructor(
 
     // ------------------------------------------------------------ 导航
 
+    internal fun selectMainTab(tab: MainTab) {
+        val current = state.value
+        if (current.loading || current.booting || current.account == null) return
+        val top = current.stack.last()
+        when (tab) {
+            MainTab.Preparation -> {
+                if (top == Screen.PreparationList) return
+                setMainPage(Screen.PreparationList)
+                refreshPreparations()
+            }
+            MainTab.Materials -> {
+                if (top is Screen.Library && top.preparationId == null) return
+                setMainPage(Screen.Library("resume", null))
+                refreshMaterials()
+            }
+            MainTab.Plan -> {
+                if (top is Screen.PlanHub || top == Screen.PlanList) return
+                val selected = current.preparations.firstOrNull { it.id == current.preparation?.id }
+                    ?: current.preparations.singleOrNull()
+                setMainPage(Screen.PlanList)
+                if (selected != null) openPlan(selected.id) else refreshPreparations()
+            }
+            MainTab.History -> {
+                if (top == Screen.InterviewHistory) return
+                openInterviewHistory(asMainTab = true)
+            }
+            MainTab.Profile -> {
+                if (top != Screen.Profile) setMainPage(Screen.Profile)
+            }
+        }
+    }
+
+    private fun setMainPage(screen: Screen) {
+        bumpNavigation()
+        val home = listOf(Screen.PreparationList)
+        update {
+            it.copy(
+                stack = if (screen == Screen.PreparationList) home else home + screen,
+                loading = false,
+                busyLabel = null,
+                message = null,
+            )
+        }
+    }
+
     fun back(): Boolean {
         val stack = state.value.stack
         if (stack.size <= 1) return false
@@ -1199,7 +1246,7 @@ class AppViewModel internal constructor(
         refreshMaterials()
     }
 
-    fun openTemplates(preparationId: String) {
+    fun openTemplates(preparationId: String?) {
         push(Screen.Templates(preparationId))
         refreshTemplates()
     }
@@ -1273,7 +1320,7 @@ class AppViewModel internal constructor(
         }
     }
 
-    fun openEditor(kind: String, materialId: String?, preparationId: String) {
+    fun openEditor(kind: String, materialId: String?, preparationId: String?) {
         update { it.copy(material = null, materialJobLookup = null, snapshots = emptyList()) }
         push(Screen.Editor(kind, materialId, preparationId))
         val ctx = currentRequestContext() ?: return
@@ -1287,7 +1334,7 @@ class AppViewModel internal constructor(
         }
     }
 
-    fun openReview(materialId: String, preparationId: String) {
+    fun openReview(materialId: String, preparationId: String?) {
         update {
             it.copy(
                 material = null,
@@ -1776,7 +1823,7 @@ class AppViewModel internal constructor(
         }
     }
 
-    fun saveTextMaterial(kind: String, materialId: String?, title: String, text: String, preparationId: String) {
+    fun saveTextMaterial(kind: String, materialId: String?, title: String, text: String, preparationId: String?) {
         if (title.isBlank() || text.isBlank()) {
             update { it.copy(message = UiMessage("标题和正文不能为空")) }
             return
@@ -1873,7 +1920,7 @@ class AppViewModel internal constructor(
     fun uploadFile(
         kind: String,
         title: String,
-        preparationId: String,
+        preparationId: String?,
         uri: Uri,
         fileName: String,
         mimeType: String,
@@ -1928,7 +1975,8 @@ class AppViewModel internal constructor(
                             message = UiMessage("文件已上传，正在提取文本（不调用 AI）", isError = false),
                         )
                     }
-                    replaceTop(Screen.Review(material.id, preparationId))
+                    val review = Screen.Review(material.id, preparationId)
+                    if (preparationId == null) push(review) else replaceTop(review)
                     refreshSkillCodes()
                     refreshMaterials()
                     val screenRequestContext = currentRequestContext() ?: return@launch
@@ -1961,7 +2009,7 @@ class AppViewModel internal constructor(
         }
     }
 
-    fun useTemplate(template: JdTemplateDto, preparationId: String) {
+    fun useTemplate(template: JdTemplateDto, preparationId: String?) {
         val ctx = currentRequestContext() ?: return
         update { it.copy(loading = true, busyLabel = "复制内置模板…") }
         viewModelScope.launch {
@@ -2348,6 +2396,7 @@ class AppViewModel internal constructor(
             it.copy(
                 job = null,
                 planError = null,
+                interviewForPlan = it.interviewForPlan?.takeIf { entry -> entry.plan_id == prep?.current_plan_id },
                 plan = if (prep?.current_plan_id == null) {
                     null
                 } else {
@@ -2764,7 +2813,7 @@ class AppViewModel internal constructor(
 
     // ------------------------------------------------------------ M2 文字面试
 
-    fun openInterviewHistory() {
+    fun openInterviewHistory(asMainTab: Boolean = false) {
         update {
             it.copy(
                 interviewHistory = emptyList(),
@@ -2772,7 +2821,7 @@ class AppViewModel internal constructor(
                 interviewHistoryLoading = false,
             )
         }
-        push(Screen.InterviewHistory)
+        if (asMainTab) setMainPage(Screen.InterviewHistory) else push(Screen.InterviewHistory)
         loadInterviewHistory(append = false)
     }
 
@@ -5096,8 +5145,10 @@ class AppViewModel internal constructor(
             is Screen.Review -> RestoreJobService.SCREEN_REVIEW
             is Screen.Templates -> RestoreJobService.SCREEN_TEMPLATES
             is Screen.Match -> RestoreJobService.SCREEN_MATCH
+            Screen.PlanList -> "plan_list"
             is Screen.PlanHub -> RestoreJobService.SCREEN_PLAN
             Screen.InterviewHistory -> "interview_history"
+            Screen.Profile -> "profile"
             is Screen.InterviewRoom -> RestoreJobService.SCREEN_INTERVIEW
             is Screen.InterviewReport -> RestoreJobService.SCREEN_INTERVIEW
         }
@@ -5109,7 +5160,7 @@ class AppViewModel internal constructor(
             is Screen.Templates -> screen.preparationId
             is Screen.Match -> screen.preparationId
             is Screen.PlanHub -> screen.preparationId
-            Screen.InterviewHistory -> null
+            Screen.PlanList, Screen.InterviewHistory, Screen.Profile -> null
             is Screen.InterviewRoom -> null
             is Screen.InterviewReport -> null
             else -> state.value.preparation?.id

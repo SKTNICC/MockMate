@@ -2,15 +2,18 @@ package com.mockmate.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -22,14 +25,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mockmate.app.core.network.JobDto
@@ -44,12 +50,15 @@ import com.mockmate.app.ui.components.ConsentDialog
 import com.mockmate.app.ui.components.DeveloperDiagnosticPanel
 import com.mockmate.app.ui.components.EmptyHint
 import com.mockmate.app.ui.components.InfoCard
+import com.mockmate.app.ui.components.InsetPanel
 import com.mockmate.app.ui.components.JobRecoveryActions
 import com.mockmate.app.ui.components.KeyValueRow
+import com.mockmate.app.ui.components.PorcelainTopBar
 import com.mockmate.app.ui.components.PreparationStepHeader
 import com.mockmate.app.ui.components.PrimaryAction
 import com.mockmate.app.ui.components.SecondaryAction
 import com.mockmate.app.ui.components.StatusChip
+import com.mockmate.app.ui.components.porcelain
 
 private fun matchStatusLabel(status: String): String = when (status) {
     "supported" -> "有原文支持"
@@ -114,7 +123,7 @@ fun MatchScreen(vm: AppViewModel, state: AppState, preparationId: String) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text("匹配分析", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
             )
@@ -125,10 +134,10 @@ fun MatchScreen(vm: AppViewModel, state: AppState, preparationId: String) {
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Spacer(Modifier.height(4.dp))
                 PreparationStepHeader(
                     currentStep = 2,
                     materialsReady = ready,
@@ -193,12 +202,14 @@ fun MatchScreen(vm: AppViewModel, state: AppState, preparationId: String) {
                     }
                 }
             }
-            item {
-                JobRecoveryActions(
-                    job = matchJob,
-                    onQuery = { vm.queryCurrentJob() },
-                    onRetry = { vm.retryCurrentJob() },
-                )
+            if (matchJob != null && matchJob.state != "succeeded") {
+                item {
+                    JobRecoveryActions(
+                        job = matchJob,
+                        onQuery = { vm.queryCurrentJob() },
+                        onRetry = { vm.retryCurrentJob() },
+                    )
+                }
             }
             if (report == null) {
                 if (!hasCurrentFailedMatch && !hasCurrentRunningMatch) {
@@ -207,12 +218,8 @@ fun MatchScreen(vm: AppViewModel, state: AppState, preparationId: String) {
             } else {
                 items(report.rows, key = { it.requirement_id }) { row -> MatchRowCard(row) }
             }
-            item { Spacer(Modifier.height(8.dp)) }
-            item {
-                if (report != null) {
-                    PrimaryAction(text = "查看/生成计划", onClick = { vm.openPlan(preparationId) })
-                }
-                Spacer(Modifier.height(24.dp))
+            if (report != null) {
+                item { PrimaryAction(text = "查看/生成计划", onClick = { vm.openPlan(preparationId) }) }
             }
         }
     }
@@ -242,16 +249,11 @@ private fun MatchRowCard(row: MatchRowDto) {
         accentColor = color,
         headerTrailing = { StatusChip(matchStatusLabel(row.status), color) },
     ) {
-        Text(row.explanation, style = MaterialTheme.typography.bodySmall)
+        Text(row.explanation, style = MaterialTheme.typography.bodyMedium)
         if (row.resume_evidence.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Spacer(Modifier.height(12.dp))
+            InsetPanel(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.resume_evidence.forEach { anchor ->
                         Text(
                             "原文：${anchor.quote}",
@@ -262,13 +264,10 @@ private fun MatchRowCard(row: MatchRowDto) {
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "💡 准备建议：${row.suggested_focus}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Medium,
-        )
+        Spacer(Modifier.height(12.dp))
+        Text("准备建议", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(4.dp))
+        Text(row.suggested_focus, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -333,14 +332,52 @@ object PlanScreenPolicy {
     }
 }
 
+@Composable
+internal fun PlanListScreen(vm: AppViewModel, state: AppState) {
+    Scaffold(
+        topBar = {
+            PorcelainTopBar(
+                title = { Text("面试计划") },
+                actions = { TextButton(onClick = vm::refreshPreparations) { Text("刷新") } },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (state.preparations.isEmpty()) {
+                item {
+                    EmptyHint("还没有面试准备。新建准备后，可以在这里查看或生成计划。")
+                    PrimaryAction("新建面试准备", onClick = vm::startNewPreparation)
+                }
+            } else {
+                item { Text("选择一份准备", style = MaterialTheme.typography.titleMedium) }
+                items(state.preparations, key = { it.id }) { preparation ->
+                    InfoCard(
+                        title = "${roleDisplayName(preparation.role_id, state.roles)} · ${levelLabel(preparation.level)}",
+                        subtitle = "${preparation.main_question_count} 道主问题",
+                        headerTrailing = {
+                            StatusChip(if (preparation.current_plan_id == null) "尚无计划" else "已有计划")
+                        },
+                    ) {
+                        SecondaryAction("打开计划", onClick = { vm.openPlan(preparation.id) })
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
     var showConsent by rememberSaveable { mutableStateOf(false) }
     var showInterviewConsent by rememberSaveable { mutableStateOf(false) }
     var showVoiceConsent by rememberSaveable { mutableStateOf(false) }
-    val prep = state.preparation
-    val plan = state.plan
+    val prep = state.preparation?.takeIf { it.id == preparationId }
+    val plan = state.plan?.takeIf { it.preparation_id == preparationId }
     val materialsReady = prep != null && prep.resume_snapshot_id != null && prep.jd_snapshot_id != null
     val matchReady = prep != null && prep.match_report_id != null
     val ready = materialsReady && matchReady
@@ -350,7 +387,7 @@ fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text("计划", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
             )
@@ -383,12 +420,7 @@ fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
                     subtitle = "题库与 AI 主问题严格各半（${(prep?.main_question_count ?: 6) / 2}+${(prep?.main_question_count ?: 6) / 2}）",
                     accentColor = MaterialTheme.colorScheme.primary,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    InsetPanel(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = if (materialsReady) {
@@ -695,17 +727,23 @@ private fun PlanSummaryCard(plan: PublicPlanDto) {
         subtitle = "计划 ${plan.id.take(8)}… · revision ${plan.revision}",
         accentColor = if (plan.state == "confirmed") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusChip(if (plan.state == "confirmed") "已确认" else "待确认", MaterialTheme.colorScheme.primary)
-            StatusChip("题库 ${plan.source_counts.bank} + 生成 ${plan.source_counts.generated}", MaterialTheme.colorScheme.secondary)
-        }
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
+        StatusChip(if (plan.state == "confirmed") "已确认" else "待确认", MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(14.dp))
+        val bankCount = plan.source_counts.bank
+        val generatedCount = plan.source_counts.generated
+        Row(
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {
+                text = AnnotatedString("题库 $bankCount + 生成 $generatedCount")
+            },
+            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            QuestionSourceWell("题库主问题", bankCount)
+            Text("+", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            QuestionSourceWell("生成主问题", generatedCount)
+        }
+        Spacer(Modifier.height(16.dp))
+        InsetPanel(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(10.dp)) {
                 KeyValueRow("岗位", "${roleDisplayName(plan.role_id)} (${plan.role_id})")
                 KeyValueRow("级别", levelLabel(plan.level))
@@ -716,27 +754,56 @@ private fun PlanSummaryCard(plan: PublicPlanDto) {
             }
         }
         if (plan.focus_areas.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text("能力重点", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            plan.focus_areas.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-        }
-        if (plan.limitations.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text("说明与限制", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            plan.limitations.forEach {
-                Text(
-                    "• $it",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (it.startsWith("测试数据流程")) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Spacer(Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("能力重点", style = MaterialTheme.typography.titleSmall)
+                plan.focus_areas.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        if (plan.limitations.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("说明与限制", style = MaterialTheme.typography.titleSmall)
+                plan.limitations.forEach {
+                    Text(
+                        "• $it",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (it.startsWith("测试数据流程")) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text(
             "本页不展示题干、参考答案与评分细则；这些内容只在后续面试阶段由服务端内部读取。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
         )
+    }
+}
+
+@Composable
+private fun QuestionSourceWell(label: String, count: Int) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(82.dp).porcelain(41.dp, depth = 0.dp, inset = true),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier.size(62.dp).porcelain(31.dp, depth = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }

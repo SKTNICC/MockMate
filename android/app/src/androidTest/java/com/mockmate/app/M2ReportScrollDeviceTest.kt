@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,7 +24,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mockmate.app.core.network.InterviewAnswerDto
 import com.mockmate.app.core.network.InterviewCoverageDto
@@ -273,7 +271,6 @@ class M2ReportScrollDeviceTest {
                         report = report,
                         onNotify = { msg, _ -> notifications += msg },
                         listState = listState,
-                        answerTextStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
                         onAnswerLayoutCaptured = { id, layout -> capturedLayouts[id] = layout },
                     )
                 }

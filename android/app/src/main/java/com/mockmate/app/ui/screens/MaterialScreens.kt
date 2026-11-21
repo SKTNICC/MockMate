@@ -24,22 +24,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,9 +62,14 @@ import com.mockmate.app.ui.SkillCatalogStatus
 import com.mockmate.app.ui.components.ConsentDialog
 import com.mockmate.app.ui.components.EmptyHint
 import com.mockmate.app.ui.components.InfoCard
+import com.mockmate.app.ui.components.InsetPanel
 import com.mockmate.app.ui.components.JobRecoveryActions
 import com.mockmate.app.ui.components.KeyValueRow
 import com.mockmate.app.ui.components.LoadingRow
+import com.mockmate.app.ui.components.PorcelainChoiceChip
+import com.mockmate.app.ui.components.PorcelainDialog
+import com.mockmate.app.ui.components.PorcelainTextField
+import com.mockmate.app.ui.components.PorcelainTopBar
 import com.mockmate.app.ui.components.PreparationStepHeader
 import com.mockmate.app.ui.components.PrimaryAction
 import com.mockmate.app.ui.components.SecondaryAction
@@ -82,10 +83,15 @@ private fun materialStateLabel(state: String): String = when (state) {
     else -> state
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun LibraryScreen(vm: AppViewModel, state: AppState, kind: String, preparationId: String) {
-    val title = if (kind == "resume") "选择简历" else "选择岗位 JD"
+fun LibraryScreen(vm: AppViewModel, state: AppState, initialKind: String, preparationId: String?) {
+    var kind by rememberSaveable(initialKind, preparationId) { mutableStateOf(initialKind) }
+    val title = when {
+        preparationId == null -> "材料库"
+        kind == "resume" -> "选择简历"
+        else -> "选择岗位 JD"
+    }
     val items = state.materials.filter { it.kind == kind }
     val picker = rememberFilePicker { uri, name, mime ->
         vm.uploadFile(kind, name.take(120), preparationId, uri, name, mime)
@@ -93,7 +99,7 @@ fun LibraryScreen(vm: AppViewModel, state: AppState, kind: String, preparationId
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text(title, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
                 actions = { TextButton(onClick = { vm.refreshMaterials() }) { Text("刷新") } },
@@ -107,14 +113,34 @@ fun LibraryScreen(vm: AppViewModel, state: AppState, kind: String, preparationId
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (preparationId == null) {
+                item {
+                    Row(
+                        modifier = Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf("resume" to "简历", "jd" to "岗位 JD").forEach { (value, label) ->
+                            PorcelainChoiceChip(
+                                selected = kind == value,
+                                onClick = { kind = value },
+                                label = label,
+                            )
+                        }
+                    }
+                }
+            }
             item {
                 Spacer(Modifier.height(4.dp))
                 InfoCard(
-                    title = "只能选择已确认版本",
-                    subtitle = "解析成功不等于已确认；未确认材料不能用于匹配或生成",
+                    title = if (preparationId == null) "添加材料" else "只能选择已确认版本",
+                    subtitle = if (preparationId == null) null
+                        else "解析成功不等于已确认；未确认材料不能用于匹配或生成",
                     accentColor = MaterialTheme.colorScheme.primary,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         AssistChip(
                             onClick = { vm.openEditor(kind, null, preparationId) },
                             label = { Text("粘贴新建") },
@@ -144,6 +170,7 @@ fun LibraryScreen(vm: AppViewModel, state: AppState, kind: String, preparationId
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MaterialListCard(
     material: MaterialDraftDto,
@@ -159,7 +186,10 @@ private fun MaterialListCard(
             StatusChip("内置模板 v${material.template_version}", MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.height(6.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             AssistChip(onClick = onOpen, label = { Text("查看/核对") })
             AssistChip(onClick = onEdit, label = { Text("编辑原文") })
         }
@@ -173,7 +203,7 @@ fun EditorScreen(
     state: AppState,
     kind: String,
     materialId: String?,
-    preparationId: String,
+    preparationId: String?,
 ) {
     val material = state.material?.takeIf { it.id == materialId }
     var title by rememberSaveable(materialId) {
@@ -198,7 +228,7 @@ fun EditorScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text(if (materialId == null) "新建$kindLabel" else "编辑$kindLabel", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
             )
@@ -217,7 +247,7 @@ fun EditorScreen(
                 title = "填写${kindLabel}原文",
                 subtitle = "扩展名、类型与提取结果会共同校验；支持 PDF/DOCX/TXT 与粘贴文本。保存后请到核对页确认结构。",
             ) {
-                OutlinedTextField(
+                PorcelainTextField(
                     value = title,
                     onValueChange = {
                         title = it.take(120)
@@ -229,7 +259,7 @@ fun EditorScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                PorcelainTextField(
                     value = text,
                     onValueChange = {
                         text = it
@@ -270,10 +300,10 @@ fun EditorScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TemplatesScreen(vm: AppViewModel, state: AppState, preparationId: String) {
+fun TemplatesScreen(vm: AppViewModel, state: AppState, preparationId: String?) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text("内置练习 JD", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
             )
@@ -311,20 +341,13 @@ private fun TemplateCard(template: JdTemplateDto, onUse: () -> Unit) {
         title = template.title,
         subtitle = "${template.label} · ${template.role_id} · ${levelLabel(template.level)} · v${template.version}",
     ) {
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 160.dp),
-        ) {
+        InsetPanel(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
             Column(
                 Modifier
                     .padding(10.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                Text(template.text, style = MaterialTheme.typography.bodySmall)
+                Text(template.text, style = MaterialTheme.typography.bodyMedium)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -437,11 +460,11 @@ fun ReviewScreen(
     vm: AppViewModel,
     state: AppState,
     materialId: String,
-    preparationId: String,
+    preparationId: String?,
 ) {
     val material = state.material?.takeIf { it.id == materialId }
     val kind = material?.kind ?: "resume"
-    val prep = state.preparation
+    val prep = state.preparation?.takeIf { it.id == preparationId }
     val reviewPolicy = remember(material, state.job, state.materialJobLookup) {
         ReviewScreenPolicy.evaluate(material, state.job, state.materialJobLookup)
     }
@@ -474,7 +497,7 @@ fun ReviewScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorcelainTopBar(
                 title = { Text("核对${if (kind == "resume") "简历" else "JD"}", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { TextButton(onClick = { vm.back() }) { Text("返回") } },
             )
@@ -504,31 +527,15 @@ fun ReviewScreen(
                 InfoCard(
                     title = material.title,
                     subtitle = "revision ${material.revision} · ${materialStateLabel(material.state)}",
-                    headerTrailing = {
-                        StatusChip(
-                            text = materialStateLabel(material.state),
-                            color = if (material.state == "confirmed" || material.state == "parsed") {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                        )
-                    },
+                    headerTrailing = { StatusChip(materialStateLabel(material.state)) },
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp),
-                    ) {
+                    InsetPanel(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
                         Column(
                             Modifier
                                 .padding(10.dp)
                                 .verticalScroll(rememberScrollState()),
                         ) {
-                            Text(material.text ?: "（尚未提取文本）", style = MaterialTheme.typography.bodySmall)
+                            Text(material.text ?: "（尚未提取文本）", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     if (reviewPolicy.showExtractAction) {
@@ -609,6 +616,12 @@ fun ReviewScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        prep == null && preparationId == null -> {
+                            Text(
+                                "可在下方手动核对。使用 AI 解析时，请先从准备页打开此材料。",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         else -> {
                             Text(
                                 "可先点击下方「AI 解析并生成结构」自动填充条目与原文引用，再在下方核对确认；也可以直接手动填写。",
@@ -641,11 +654,11 @@ fun ReviewScreen(
                         "引用必须逐字来自上方原文；手动补充的事实请标为“我手动确认”"
                     },
                     headerTrailing = {
-                        StatusChip("共 ${items.size} 条", MaterialTheme.colorScheme.secondary)
+                        StatusChip("共 ${items.size} 条", MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                 ) {
                     if (kind == "jd") {
-                        OutlinedTextField(
+                        PorcelainTextField(
                             value = jdTitle,
                             onValueChange = { jdTitle = it },
                             label = { Text("岗位标题") },
@@ -758,13 +771,16 @@ fun ReviewScreen(
                 Spacer(Modifier.height(10.dp))
                 InfoCard(
                     title = "已确认版本",
-                    subtitle = "确认保存后点击「用于本次准备」即可绑定并返回准备页；新版本不会覆盖旧版本",
+                    subtitle = if (preparationId == null) "已确认的版本可在不同准备中复用"
+                        else "确认保存后点击「用于本次准备」即可绑定并返回准备页；新版本不会覆盖旧版本",
                 ) {
                     if (state.snapshots.isEmpty()) {
                         EmptyHint("还没有已确认版本。请在上方核对后点击「确认并保存为不可变版本」。")
                     } else {
                         state.snapshots.forEach { snapshot ->
-                            SnapshotRow(snapshot) { vm.bindSnapshot(kind, snapshot, preparationId) }
+                            SnapshotRow(snapshot, onUse = preparationId?.let { id ->
+                                { vm.bindSnapshot(kind, snapshot, id) }
+                            })
                         }
                     }
                 }
@@ -819,8 +835,8 @@ private fun ProfileItemEditor(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
             width = if (isFlaggedInvalid || quoteMismatchWarn) 1.5.dp else 1.dp,
             color = when {
@@ -830,10 +846,10 @@ private fun ProfileItemEditor(
         ),
     ) {
         Column(Modifier.padding(12.dp)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = "${sectionLabel(item.section)} #$itemNumber",
@@ -848,9 +864,9 @@ private fun ProfileItemEditor(
                         else -> "待填写引用"
                     },
                     color = when {
-                        quoteMatched -> MaterialTheme.colorScheme.secondary
                         quoteMismatchWarn -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.primary
+                        quoteMatched || item.origin == "user_confirmed" -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
             }
@@ -864,7 +880,7 @@ private fun ProfileItemEditor(
                 Spacer(Modifier.height(4.dp))
             }
             fieldSpecs(kind, item.section).forEach { spec ->
-                OutlinedTextField(
+                PorcelainTextField(
                     value = item.fields[spec.key].orEmpty(),
                     onValueChange = { value ->
                         onChange(item.copy(fields = item.fields + (spec.key to value)))
@@ -892,28 +908,28 @@ private fun ProfileItemEditor(
                 )
                 Spacer(Modifier.height(4.dp))
             }
-            OutlinedTextField(
+            PorcelainTextField(
                 value = item.quote,
                 onValueChange = { onChange(item.copy(quote = it)) },
                 label = { Text("引用原文（必须与原文逐字一致）") },
                 modifier = Modifier.fillMaxWidth(),
                 supportingText = { Text("示例：${defaultQuote.take(40)}") },
             )
-            Row(
+            Spacer(Modifier.height(4.dp))
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                FilterChip(
+                PorcelainChoiceChip(
                     selected = item.origin == "extracted",
                     onClick = { onChange(item.copy(origin = "extracted")) },
-                    label = { Text("自动提取") },
+                    label = "自动提取",
                 )
-                FilterChip(
+                PorcelainChoiceChip(
                     selected = item.origin == "user_confirmed",
                     onClick = { onChange(item.copy(origin = "user_confirmed")) },
-                    label = { Text("我手动确认") },
+                    label = "我手动确认",
                 )
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onRemove) { Text("删除") }
             }
         }
@@ -976,8 +992,17 @@ private fun SkillAssociationEditor(
                             trailingIconColor = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     } else {
-                        InputChipDefaults.inputChipColors()
+                        InputChipDefaults.inputChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
                     },
+                    border = BorderStroke(
+                        1.dp,
+                        if (unavailable) MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.48f),
+                    ),
                 )
             }
         }
@@ -1061,12 +1086,12 @@ private fun SkillPickerDialog(
         else availableSkills.filter { it.label.contains(needle, ignoreCase = true) }
     }
 
-    AlertDialog(
+    PorcelainDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (multiSelect) "选择关联技能（可多选）" else "选择关联技能（单选）") },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                PorcelainTextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text("搜索技能") },
@@ -1133,7 +1158,7 @@ private fun SkillPickerDialog(
 }
 
 @Composable
-private fun SnapshotRow(snapshot: SnapshotDto, onUse: () -> Unit) {
+private fun SnapshotRow(snapshot: SnapshotDto, onUse: (() -> Unit)?) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1146,8 +1171,10 @@ private fun SnapshotRow(snapshot: SnapshotDto, onUse: () -> Unit) {
             KeyValueRow("版本", "revision ${snapshot.source_revision}")
             KeyValueRow("确认时间", snapshot.confirmed_at)
             KeyValueRow("标题", snapshot.title)
-            Spacer(Modifier.height(6.dp))
-            AssistChip(onClick = onUse, label = { Text("用于本次准备") })
+            if (onUse != null) {
+                Spacer(Modifier.height(6.dp))
+                AssistChip(onClick = onUse, label = { Text("用于本次准备") })
+            }
         }
     }
 }

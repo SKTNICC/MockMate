@@ -4,6 +4,14 @@ Kotlin / Jetpack Compose单Activity应用，通过HTTP连接真实FastAPI后端�
 
 状态见[工程进度](../docs/overview/工程进度.md)，环境步骤见[本地开发](../docs/overview/本地开发.md)，M3 见[M3交接](../docs/M3/M3语音模拟面试开发交接.md)与[验收记录](../docs/M3/M3验收记录.md)。界面接线不等于所有真机场景已验收。
 
+## 当前原生界面
+
+展示名为面搭（applicationId不变）。原生Compose已接入瓷白浮雕浅/深主题、面搭图标和准备/材料/计划/记录/我的五栏导航。我的页面包含用户名、确认退出、设备本地外观选择、麦克风状态与系统权限入口、数据授权说明和版本。外观不新增服务端接口。
+
+品牌图形来自负责人提供的附件，PNG/WebP及adaptive icon纳入必要源码资源；原HTML设计稿与测试截图不随源码上传。实现入口为`ui/theme/`、`ui/components/Porcelain*`、`ui/screens/ProfileScreen.kt`、`AppRoot.kt`与`res/`。
+
+2026-11-21已有164项JVM与5项真机界面回归记录，不等于完整语音真机验收。已知语音入口冷启可能误报未配置，根本修复/回归尚未完成，详见工程进度；本次源码归档仅同步现有实现。
+
 ## 工具链与构建
 
 | 项目 | 版本 |
