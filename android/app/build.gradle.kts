@@ -81,6 +81,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     // M3 录音文件使用成熟的 EncryptedFile/Tink 流式加密封装与 Android Keystore。
     implementation("androidx.security:security-crypto:1.1.0")
+    // M4 前置摄像头预览与本地视频回放。
+    implementation("androidx.camera:camera-core:1.4.1")
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 

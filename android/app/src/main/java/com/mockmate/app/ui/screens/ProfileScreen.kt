@@ -57,6 +57,9 @@ internal fun ProfileScreen(
     onAppearanceChange: (AppearanceMode) -> Unit,
     onSignOut: () -> Unit,
     onError: (String) -> Unit,
+    localVideoCount: Int = 0,
+    localVideoBytes: Long = 0L,
+    onOpenLocalVideos: () -> Unit = {},
 ) {
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
@@ -65,9 +68,15 @@ internal fun ProfileScreen(
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
     }
+    val readCameraPermission = {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+    }
     var microphoneAllowed by remember(context) { mutableStateOf(readMicrophonePermission()) }
+    var cameraAllowed by remember(context) { mutableStateOf(readCameraPermission()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         microphoneAllowed = readMicrophonePermission()
+        cameraAllowed = readCameraPermission()
     }
 
     Scaffold(topBar = { PorcelainTopBar(title = { Text("我的") }) }) { padding ->
@@ -112,9 +121,15 @@ internal fun ProfileScreen(
             item {
                 InfoCard(
                     title = "隐私与权限",
-                    subtitle = "麦克风用于语音面试录音。权限由 Android 系统管理。",
+                    subtitle = "麦克风用于语音与视频面试录音；前置摄像头仅用于视频面试本地合成。权限由 Android 系统管理。",
                 ) {
-                    StatusChip(if (microphoneAllowed) "麦克风已允许" else "麦克风未允许")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        StatusChip(if (microphoneAllowed) "麦克风已允许" else "麦克风未允许")
+                        StatusChip(if (cameraAllowed) "摄像头已允许" else "摄像头未允许")
+                    }
                     Spacer(Modifier.height(10.dp))
                     SecondaryAction("打开系统权限设置", onClick = {
                         try {
@@ -130,6 +145,17 @@ internal fun ProfileScreen(
                     })
                     Spacer(Modifier.height(8.dp))
                     SecondaryAction("数据与授权说明", onClick = { showPrivacy = true })
+                }
+            }
+            item {
+                InfoCard(
+                    title = "本地录像",
+                    subtitle = "仅当前账号可见；不上传服务端，不进入系统备份或换机迁移。",
+                ) {
+                    KeyValueRow("已保存题目", "$localVideoCount 段")
+                    KeyValueRow("占用空间", formatVideoSizeMb(localVideoBytes))
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryAction("管理本地录像", onClick = onOpenLocalVideos)
                 }
             }
             item {
@@ -166,7 +192,8 @@ internal fun DataAuthorizationDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("账号、材料、面试计划和记录由面搭服务保存。草稿和待转写录音也可能暂存在设备上。")
                 Text("你确认使用分析、生成或面试功能后，所需的材料文本或答案会发送给配置的模型服务。")
-                Text("语音面试使用麦克风录音。选择上传转写后，录音会发送给语音服务。核对并提交转写后，才进入后续追问和报告流程。")
+                Text("语音与视频面试使用麦克风录音；确认上传转写后录音发送给语音服务，核对并提交转写文本后才进入后续追问和评分。")
+                Text("视频面试使用前置摄像头与本地预置数字人实时合成回看录像，仅保存在当前账号的本机私有目录，绝不上传服务端，也不对表情、视线或仪态评分；若手动导出到系统相册，导出副本将脱离账号隔离，应用内删除录像不会删除相册副本。")
             }
         },
         confirmButton = { PorcelainButton("我知道了", onClick = onDismiss) },

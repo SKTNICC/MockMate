@@ -479,6 +479,7 @@ data class InterviewReportDto(
     val session_id: String,
     val role_id: String,
     val level: String,
+    val mode: String = "text",
     val material_versions: List<InterviewMaterialVersionDto> = emptyList(),
     val quality: String,
     val rubric_policy_version: String,

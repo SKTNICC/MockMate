@@ -49,9 +49,24 @@ class VoiceRecorder(private val cipher: VoiceFileCipher) {
     @Volatile private var readError: String? = null
     @Volatile private var maxSamples = 1_920_000L
     @Volatile private var interrupted = false
+    @Volatile private var pcmTap: ((ByteArray, Int) -> Unit)? = null
 
     val isRecording: Boolean
         get() = thread?.isAlive == true
+
+    /**
+     * M4 视频旁路只读分叉：提供已读取的 16kHz PCM 拷贝，供非阻塞编码线程升采样至 48kHz。
+     * 回调抛出的任何异常都会被吞掉，绝不阻塞或中断 M3 加密录音主路。
+     */
+    fun setPcmTap(tap: ((ByteArray, Int) -> Unit)?) {
+        pcmTap = tap
+    }
+
+    internal fun emitPcmTap(buffer: ByteArray, offset: Int, length: Int) {
+        pcmTap?.let { tap ->
+            runCatching { tap(buffer.copyOfRange(offset, offset + length), length) }
+        }
+    }
 
     /**
      * EncryptedFile 把文件名作为 AEAD associated data，因此临时文件必须与最终文件同名；
@@ -190,6 +205,7 @@ class VoiceRecorder(private val cipher: VoiceFileCipher) {
                         val evenBytes = allowedBytes - (allowedBytes % 2)
                         if (evenBytes <= 0) break
                         output?.write(buffer, offset, evenBytes)
+                        emitPcmTap(buffer, offset, evenBytes)
                         totalSamples += evenBytes / 2
                         offset += evenBytes
                         remaining -= evenBytes

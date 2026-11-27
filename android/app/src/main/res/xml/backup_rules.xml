@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- 私有录音、未提交音频与播放缓存不进入系统备份。 -->
+    <!-- 私有录音、未提交音频、视频录像与播放缓存不进入系统备份。 -->
     <exclude domain="file" path="voice" />
     <exclude domain="cache" path="voice-speech" />
+    <exclude domain="file" path="videos" />
+    <exclude domain="sharedpref" path="mockmate_video_records.xml" />
 </full-backup-content>

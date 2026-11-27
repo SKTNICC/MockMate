@@ -214,11 +214,11 @@ def build_schema():
     # ------------------------------------------------------------------ M2 文字面试
     s["StartInterviewInput"] = obj({
         "plan_revision": revision, "external_processing_consent": {"type": "boolean"},
-        "mode": {"type": "string", "enum": ["text", "voice"], "default": "text"},
+        "mode": {"type": "string", "enum": ["text", "voice", "video"], "default": "text"},
         "audio_processing_consent": {"type": "boolean", "default": False},
     }, required=["plan_revision", "external_processing_consent"])
     s["InterviewStartReceipt"] = obj({"session_id": ident, "revision": revision,
-                                      "mode": enum("text", "voice")})
+                                      "mode": enum("text", "voice", "video")})
     s["InterviewAnswerInput"] = obj({
         "revision": revision, "turn_id": ident,
         "text": string(min_length=1, maxLength=4000),
@@ -270,7 +270,7 @@ def build_schema():
         "allowed_actions", "transcript", "follow_up_job", "report_job", "report_state"]
     s["InterviewDetail"] = obj({
         "session_id": ident, "plan_id": ident, "preparation_id": ident,
-        "role_id": string(), "level": level, "mode": enum("text", "voice"),
+        "role_id": string(), "level": level, "mode": enum("text", "voice", "video"),
         "status": enum("active", "paused", "ended"),
         "phase": enum("awaiting_answer", "deciding_follow_up", "closed"),
         "revision": revision, "started_at": date, "ended_at": nullable(date),
@@ -290,7 +290,7 @@ def build_schema():
     s["InterviewHistoryItem"] = obj({
         "session_id": ident, "plan_id": ident, "preparation_id": ident,
         "role_id": string(), "level": level,
-        "mode": enum("text", "voice"),
+        "mode": enum("text", "voice", "video"),
         "status": enum("active", "paused", "ended"),
         "started_at": date, "ended_at": nullable(date),
         "end_reason": nullable(enum("completed", "early_finish")),
@@ -341,6 +341,7 @@ def build_schema():
         "evidence": array(ref("InterviewEvidence"))})
     s["InterviewReport"] = obj({
         "report_id": ident, "session_id": ident, "role_id": string(), "level": level,
+        "mode": {"type": "string", "enum": ["text", "voice", "video"], "default": "text"},
         "material_versions": array(ref("InterviewMaterialVersion"), 2),
         "quality": enum("full", "partial", "no_answers", "unscored"),
         "rubric_policy_version": string(), "created_at": date,
@@ -348,7 +349,10 @@ def build_schema():
         "coverage": ref("InterviewCoverage"),
         "strengths": array(ref("InterviewFinding")),
         "improvements": array(ref("InterviewFinding")),
-        "questions": array(ref("InterviewReportQuestion"))})
+        "questions": array(ref("InterviewReportQuestion"))},
+        required=["report_id", "session_id", "role_id", "level", "material_versions",
+                  "quality", "rubric_policy_version", "created_at", "end_reason",
+                  "coverage", "strengths", "improvements", "questions"])
 
     # ------------------------------------------------------------------ M3 语音面试
     s["VoiceConfig"] = obj({
@@ -1223,6 +1227,47 @@ def build_m3_examples():
     }
 
 
+def build_m4_examples():
+    """M4 数字人视频面试请求／回包合成样例：只覆盖协议与兼容报告，不含本地视频文件。"""
+    m2 = build_m2_examples()
+    m3 = build_m3_examples()
+    sid = uid(970)
+    pid = uid(971)
+    prep = uid(972)
+    video_detail = copy.deepcopy(m3["voice_detail_active"])
+    video_detail["session_id"] = sid
+    video_detail["plan_id"] = pid
+    video_detail["preparation_id"] = prep
+    video_detail["mode"] = "video"
+    video_detail["opening_text"] = (
+        "本次视频模拟面试共 6 道主问题，题库与现场生成各 3 道。"
+        "画面仅在手机本地合成保存，绝不上传服务端。"
+    )
+    video_history_item = copy.deepcopy(m3["voice_history"]["items"][0])
+    video_history_item["session_id"] = sid
+    video_history_item["plan_id"] = pid
+    video_history_item["preparation_id"] = prep
+    video_history_item["mode"] = "video"
+    video_report = copy.deepcopy(m2["report_full"])
+    video_report["session_id"] = sid
+    video_report["mode"] = "video"
+    legacy_report = copy.deepcopy(m2["report_full"])
+    legacy_report.pop("mode", None)
+    return {
+        "test_only": True,
+        "video_start_request": {
+            "plan_revision": 2, "external_processing_consent": True,
+            "mode": "video", "audio_processing_consent": True,
+        },
+        "video_start_created": {"session_id": sid, "revision": 1, "mode": "video"},
+        "video_start_reopened_text": {"session_id": sid, "revision": 7, "mode": "text"},
+        "video_detail_active": video_detail,
+        "video_history": {"items": [video_history_item], "next_cursor": None},
+        "video_report_full": video_report,
+        "report_legacy_without_mode": legacy_report,
+    }
+
+
 def outputs():
     schema = build_schema()
     materials = build_materials()
@@ -1235,11 +1280,12 @@ def outputs():
             "fixtures/m1/internal-plan.example.json": internal,
             "fixtures/m1/public-plan.example.json": public, "fixtures/m1/rule-cases.json": build_cases(internal),
             "fixtures/m1/m2-examples.json": build_m2_examples(),
-            "fixtures/m1/m3-examples.json": build_m3_examples()}
+            "fixtures/m1/m3-examples.json": build_m3_examples(),
+            "fixtures/m1/m4-examples.json": build_m4_examples()}
 
 
 def main():
-    parser = argparse.ArgumentParser(description="生成或检查M1/M2契约与合成样例，不启动业务或调用AI")
+    parser = argparse.ArgumentParser(description="生成或检查M1/M2/M3/M4契约与合成样例，不启动业务或调用AI")
     parser.add_argument("--check", action="store_true", help="只比较生成物，不写文件")
     args = parser.parse_args()
     stale = []
@@ -1254,7 +1300,7 @@ def main():
             target.write_text(expected, encoding="utf-8", newline="\n")
     if stale:
         raise SystemExit("生成物不同步，请运行 build_contracts.py：" + ", ".join(stale))
-    print("M1/M2/M3 generated artifacts are current" if args.check else "M1/M2/M3 artifacts generated (12 files)")
+    print("M1/M2/M3/M4 generated artifacts are current" if args.check else "M1/M2/M3/M4 artifacts generated (13 files)")
 
 
 if __name__ == "__main__":

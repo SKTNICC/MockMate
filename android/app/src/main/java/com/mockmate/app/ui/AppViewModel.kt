@@ -21,6 +21,7 @@ import com.mockmate.app.core.network.InterviewDetailDto
 import com.mockmate.app.core.network.InterviewHistoryItemDto
 import com.mockmate.app.core.network.InterviewReceiptDto
 import com.mockmate.app.core.network.InterviewReportDto
+import com.mockmate.app.core.network.InterviewTurnDto
 import com.mockmate.app.core.network.JdTemplateDto
 import com.mockmate.app.core.network.JobDto
 import com.mockmate.app.core.network.MatchReportDto
@@ -79,6 +80,16 @@ import com.mockmate.app.core.session.SecureSessionStore
 import com.mockmate.app.core.session.SecureWrite
 import com.mockmate.app.core.session.SessionManager
 import com.mockmate.app.core.session.SessionStore
+import com.mockmate.app.core.video.AndroidVideoInterviewController
+import com.mockmate.app.core.video.LocalVideoRecord
+import com.mockmate.app.core.video.QuestionStagingManifest
+import com.mockmate.app.core.video.VideoQuestionAssembler
+import com.mockmate.app.core.video.VideoQuestionContext
+import com.mockmate.app.core.video.VideoRecordStorage
+import com.mockmate.app.core.video.VideoRecordStore
+import com.mockmate.app.core.video.VideoRecordingCoordinator
+import com.mockmate.app.core.video.VideoSegmentKind
+import com.mockmate.app.core.video.recoverPendingStaging
 import com.mockmate.app.data.ApiResult
 import com.mockmate.app.data.JobWatch
 import com.mockmate.app.data.M1Repository
@@ -183,6 +194,8 @@ sealed interface Screen {
     data object Profile : Screen
     data class InterviewRoom(val sessionId: String) : Screen
     data class InterviewReport(val sessionId: String) : Screen
+    data class VideoReplay(val sessionId: String, val questionId: String) : Screen
+    data object LocalVideoManager : Screen
 }
 
 data class AppState(
@@ -243,6 +256,15 @@ data class AppState(
     val voiceError: String? = null,
     val voiceTextFallback: Boolean = false,
     val voiceFixtureActive: Boolean = false,
+    val videoPrecheckPassedSessionId: String? = null,
+    val videoCameraAvailable: Boolean = false,
+    val videoCameraIssue: String? = null,
+    val videoRecordingSegment: Boolean = false,
+    val videoRecordingNotice: String? = null,
+    val videoPromptReplaysByTurn: Map<String, Int> = emptyMap(),
+    val sessionVideoRecords: Map<String, LocalVideoRecord> = emptyMap(),
+    val allLocalVideos: List<LocalVideoRecord> = emptyList(),
+    val localVideosTotalBytes: Long = 0L,
 )
 
 class AppViewModel internal constructor(
@@ -256,8 +278,16 @@ class AppViewModel internal constructor(
     keyFactory: () -> String = { java.util.UUID.randomUUID().toString() },
     bootstrapOnInit: Boolean = true,
     private val voiceServices: VoiceServices? = null,
+    private val videoRecords: VideoRecordStorage? = null,
+    private val videoAssembler: VideoQuestionAssembler = VideoQuestionAssembler(),
+    private val videoController: VideoRecordingCoordinator? = null,
 ) : ViewModel() {
-    constructor(application: Application) : this(
+    constructor(application: Application) : this(application, VideoRecordStore(application))
+
+    private constructor(
+        application: Application,
+        videoStore: VideoRecordStore,
+    ) : this(
         sessionStore = SecureSessionStore(application),
         drafts = DraftStore(application),
         interviewDrafts = InterviewDraftStore(application),
@@ -287,6 +317,8 @@ class AppViewModel internal constructor(
                 }
             },
         ),
+        videoRecords = videoStore,
+        videoController = AndroidVideoInterviewController(application, videoStore),
     )
 
     private val operations = OperationCoordinator(
@@ -344,8 +376,12 @@ class AppViewModel internal constructor(
     private var voicePollGeneration: Long = 0L
     private var voiceDraftLoadGeneration: Long = 0L
     private var voiceOperationGeneration: Long = 0L
+    private val videoFinalizeMutex = Mutex()
     @Volatile
     private var appVisible = true
+
+    internal val videoStageController: VideoRecordingCoordinator?
+        get() = videoController
 
     val accountId: String?
         get() = session.current?.accountId
@@ -551,6 +587,8 @@ class AppViewModel internal constructor(
         stopVoicePlaybackInternal()
         if (state.value.voicePhase == VoicePhase.RECORDING) {
             viewModelScope.launch { finishVoiceRecordingInterrupted() }
+        } else {
+            interruptVideoRecordingAsync()
         }
         // 页面/账号切换后旧订阅立即停止；回到目标页时由恢复路径重新建立唯一订阅。
         jobWatch.cancelAll()
@@ -564,11 +602,13 @@ class AppViewModel internal constructor(
             restoreActiveJobs()
             loadVoiceConfig()
         } else {
-            stopVoicePlaybackInternal()
+            stopVoicePlayback()
             if (state.value.voicePhase == VoicePhase.RECORDING) {
                 viewModelScope.launch {
                     finishVoiceRecordingInterrupted()
                 }
+            } else {
+                interruptVideoRecordingAsync()
             }
             jobWatch.cancelAll()
             clearOngoingStatus()
@@ -786,6 +826,8 @@ class AppViewModel internal constructor(
                 refreshCatalog()
                 refreshPreparations()
                 restoreOperations(user.id)
+                loadVoiceConfig()
+                onAccountReadyForVideos(user.id)
             }
             is ApiResult.Err -> {
                 if (me.code == "UNAUTHENTICATED" || me.httpStatus == 401) {
@@ -864,6 +906,7 @@ class AppViewModel internal constructor(
         refreshPreparations()
         loadVoiceConfig()
         restoreOperations(user.id)
+        onAccountReadyForVideos(user.id)
     }
 
     fun logout() {
@@ -872,8 +915,11 @@ class AppViewModel internal constructor(
         if (state.value.voicePhase == VoicePhase.RECORDING) {
             voiceTimerJob?.cancel()
             voiceTimerJob = null
+            voiceServices?.recorder?.setPcmTap(null)
             voiceServices?.recorder?.stop(interrupted = true)
         }
+        voiceServices?.recorder?.setPcmTap(null)
+        videoController?.stopStage()
         // 先使旧账号代数失效、取消在途请求/轮询并清空可见私有状态；
         // 旧 401 或旧 logout 回包不能注销新账号。
         session.signOut()
@@ -989,7 +1035,10 @@ class AppViewModel internal constructor(
                 openInterviewHistory(asMainTab = true)
             }
             MainTab.Profile -> {
-                if (top != Screen.Profile) setMainPage(Screen.Profile)
+                if (top != Screen.Profile) {
+                    setMainPage(Screen.Profile)
+                    refreshAccountVideos()
+                }
             }
         }
     }
@@ -2406,6 +2455,7 @@ class AppViewModel internal constructor(
         }
         push(Screen.PlanHub(preparationId))
         val ctx = currentRequestContext() ?: return
+        if (state.value.voiceConfig == null) loadVoiceConfig()
         if (prep == null) {
             val token = ++loadToken
             viewModelScope.launch {
@@ -2857,6 +2907,7 @@ class AppViewModel internal constructor(
 
     fun openInterview(sessionId: String) {
         stopVoicePlaybackInternal()
+        voiceServices?.recorder?.setPcmTap(null)
         update {
             it.copy(
                 interviewDetail = null,
@@ -2874,10 +2925,18 @@ class AppViewModel internal constructor(
                 voicePlaybackTurnId = null,
                 voiceError = null,
                 voiceTextFallback = false,
+                videoPrecheckPassedSessionId = null,
+                videoCameraAvailable = false,
+                videoCameraIssue = null,
+                videoRecordingSegment = false,
+                videoRecordingNotice = null,
+                videoPromptReplaysByTurn = emptyMap(),
+                sessionVideoRecords = emptyMap(),
             )
         }
         lastAutoPlayedTurnId = null
         push(Screen.InterviewRoom(sessionId))
+        refreshSessionVideos(sessionId)
         refreshInterviewSession(sessionId, includeReport = false)
     }
 
@@ -2941,7 +3000,12 @@ class AppViewModel internal constructor(
                     clearLoading = !includeReport,
                 )
                 if (!isScopeCurrent(page)) return
-                if (result.value.mode == "voice") {
+                if (result.value.mode == "video") {
+                    val settled = syncVideoQuestionSettlement(ctx.accountId, result.value)
+                    refreshSessionVideos(sessionId)
+                    if (settled > 0) refreshAccountVideos()
+                }
+                if (isSpeechMode(result.value.mode)) {
                     val currentTurn = result.value.current_turn
                     if (currentTurn != null) {
                         loadVoiceDraftFor(ctx, page, sessionId, currentTurn.turn_id)
@@ -3175,26 +3239,26 @@ class AppViewModel internal constructor(
     fun startInterviewForPlan(preparationId: String, plan: PublicPlanDto, mode: String = "text") {
         val ctx = currentRequestContext() ?: return
         val page = pageSnapshot() ?: return
-        val voice = mode == "voice"
-        if (voice && state.value.voiceConfig?.available != true) {
-            notify("语音服务未配置，不能开始语音面试", isError = true)
+        val usesSpeech = isSpeechMode(mode)
+        if (usesSpeech && state.value.voiceConfig?.available != true) {
+            notify("语音服务未配置，不能开始${modeDisplayName(mode)}面试", isError = true)
             return
         }
         update {
             it.copy(
                 loading = true,
-                busyLabel = if (voice) "开始语音面试…" else "开始文字面试…",
+                busyLabel = "开始${modeDisplayName(mode)}面试…",
             )
         }
         viewModelScope.launch {
             val result = performWrite(
                 ctx,
                 "startInterview",
-                StartInterviewPayload(plan.revision, mode, voice),
+                StartInterviewPayload(plan.revision, mode, usesSpeech),
                 targetId = plan.id,
                 revision = plan.revision,
                 preparationId = preparationId,
-            ) { key -> repository.startInterview(plan.id, plan.revision, key, mode, voice) }
+            ) { key -> repository.startInterview(plan.id, plan.revision, key, mode, usesSpeech) }
             if (!isAccountCurrent(ctx)) return@launch
             // 回执已经落到原账号；只有仍停留在原计划页且目标计划未变时才允许导航。
             if (!isScopeCurrent(page) || state.value.plan?.id != plan.id) return@launch
@@ -3202,18 +3266,18 @@ class AppViewModel internal constructor(
                 is ApiResult.Err -> showError(result, ctx, page)
                 is ApiResult.Ok -> {
                     update { it.copy(loading = false, busyLabel = null) }
-                    if (mode == "voice" && result.value.mode != "voice") {
+                    openInterview(result.value.session_id)
+                    if (result.value.mode != mode) {
                         update {
                             it.copy(
                                 message = UiMessage(
-                                    "本计划已有原场（${if (result.value.mode == "voice") "语音" else "文字"}），同计划不会复制第二场。",
+                                    "本计划已有原场（${modeDisplayName(result.value.mode)}），同计划不会复制第二场。",
                                     isError = false,
                                     code = "INTERVIEW_ORIGINAL_MODE",
                                 ),
                             )
                         }
                     }
-                    openInterview(result.value.session_id)
                 }
             }
         }
@@ -3390,7 +3454,12 @@ class AppViewModel internal constructor(
                 repository.skipInterviewTurn(sessionId, detail.revision, turn.turn_id, key)
             }
             if (!isAccountCurrent(ctx)) return@launch
-            if (result is ApiResult.Ok) clearInterviewDraft(sessionId, turn.turn_id)
+            if (result is ApiResult.Ok) {
+                clearInterviewDraft(sessionId, turn.turn_id)
+                if (detail.mode == "video") {
+                    recordVideoQuestionIssue(ctx.accountId, detail, turn, "本题已跳过，仅保留已录制片段")
+                }
+            }
             if (!isScopeCurrent(page)) return@launch
             when (result) {
                 is ApiResult.Err -> showError(result, ctx, page)
@@ -3482,6 +3551,11 @@ class AppViewModel internal constructor(
                 detail.transcript
                     .filter { it.status == "pending" }
                     .forEach { clearInterviewDraft(sessionId, it.turn_id) }
+                if (detail.mode == "video") {
+                    detail.current_turn?.let { pendingTurn ->
+                        recordVideoQuestionIssue(ctx.accountId, detail, pendingTurn, "面试提前结束，本题未完成完整作答")
+                    }
+                }
             }
             if (!isScopeCurrent(page)) return@launch
             when (result) {
@@ -3635,6 +3709,7 @@ class AppViewModel internal constructor(
         if (!sameReport) {
             push(Screen.InterviewReport(sessionId))
         }
+        refreshSessionVideos(sessionId)
         refreshInterviewSession(sessionId, includeReport = true)
     }
 
@@ -3780,7 +3855,7 @@ class AppViewModel internal constructor(
     fun onVoiceRoomOpened(sessionId: String) {
         val detail = state.value.interviewDetail?.takeIf { it.session_id == sessionId } ?: return
         val turn = detail.current_turn ?: return
-        if (detail.mode != "voice") return
+        if (!isSpeechMode(detail.mode)) return
         val ctx = currentRequestContext() ?: return
         val page = pageSnapshot() ?: return
         viewModelScope.launch {
@@ -3790,7 +3865,8 @@ class AppViewModel internal constructor(
 
     fun ensureVoicePrompt(sessionId: String, turnId: String) {
         val detail = state.value.interviewDetail ?: return
-        if (detail.mode != "voice" || detail.status != "active") return
+        if (!isSpeechMode(detail.mode) || detail.status != "active") return
+        if (detail.mode == "video" && state.value.videoPrecheckPassedSessionId != sessionId) return
         if (lastAutoPlayedTurnId == turnId) return
         if (state.value.voicePhase !in setOf(
                 VoicePhase.IDLE,
@@ -3902,39 +3978,91 @@ class AppViewModel internal constructor(
                     voiceError = null,
                 )
             }
-            val started = voiceServices?.player?.play(
-                file = file,
-                tag = "$generation/${readyAsset.id}",
-                onFinished = { tag ->
-                    if (tag.startsWith("$generation/") &&
-                        generation == voicePlaybackGeneration &&
-                        isVoiceTurnCurrent(op)
-                    ) {
-                        update {
-                            if (it.voicePhase == VoicePhase.PLAYING) {
+            val detailNow = state.value.interviewDetail?.takeIf { it.session_id == sessionId }
+            val turnNow = detailNow?.current_turn?.takeIf { it.turn_id == turnId }
+            val started = if (detailNow?.mode == "video" && turnNow != null && videoController != null) {
+                val manifest = withContext(ioDispatcher) {
+                    videoRecords?.readManifest(ctx.accountId, sessionId, turnNow.question_id)
+                }
+                if (!isVoiceTurnCurrent(op) || generation != voicePlaybackGeneration) return@launch
+                val segKind = when {
+                    turnNow.kind == "follow_up" -> VideoSegmentKind.PROMPT_FOLLOW_UP
+                    manifest?.segments?.any { it.kind == VideoSegmentKind.PROMPT_MAIN } == true ->
+                        VideoSegmentKind.PROMPT_REPLAY
+                    else -> VideoSegmentKind.PROMPT_MAIN
+                }
+                val qCtx = toVideoQuestionContext(ctx.accountId, detailNow, turnNow)
+                videoController.playPromptWithRecording(
+                    wavFile = file,
+                    tag = "$generation/${readyAsset.id}",
+                    questionCtx = qCtx,
+                    kind = segKind,
+                    onRecordingChanged = { rec, notice -> updateVideoRecordingState(rec, notice) },
+                    onFinished = { tag ->
+                        if (tag.startsWith("$generation/") &&
+                            generation == voicePlaybackGeneration &&
+                            isVoiceTurnCurrent(op)
+                        ) {
+                            update {
+                                if (it.voicePhase == VoicePhase.PLAYING) {
+                                    it.copy(
+                                        voicePhase = phaseAfterPlayback(),
+                                        voicePlaybackTurnId = null,
+                                    )
+                                } else it
+                            }
+                        }
+                    },
+                    onError = { tag, message ->
+                        if (tag.startsWith("$generation/") &&
+                            generation == voicePlaybackGeneration &&
+                            isVoiceTurnCurrent(op)
+                        ) {
+                            update {
                                 it.copy(
                                     voicePhase = phaseAfterPlayback(),
                                     voicePlaybackTurnId = null,
+                                    voiceError = message,
                                 )
-                            } else it
+                            }
                         }
-                    }
-                },
-                onError = { tag, message ->
-                    if (tag.startsWith("$generation/") &&
-                        generation == voicePlaybackGeneration &&
-                        isVoiceTurnCurrent(op)
-                    ) {
-                        update {
-                            it.copy(
-                                voicePhase = phaseAfterPlayback(),
-                                voicePlaybackTurnId = null,
-                                voiceError = message,
-                            )
+                    },
+                )
+            } else {
+                voiceServices?.player?.play(
+                    file = file,
+                    tag = "$generation/${readyAsset.id}",
+                    onFinished = { tag ->
+                        if (tag.startsWith("$generation/") &&
+                            generation == voicePlaybackGeneration &&
+                            isVoiceTurnCurrent(op)
+                        ) {
+                            update {
+                                if (it.voicePhase == VoicePhase.PLAYING) {
+                                    it.copy(
+                                        voicePhase = phaseAfterPlayback(),
+                                        voicePlaybackTurnId = null,
+                                    )
+                                } else it
+                            }
                         }
-                    }
-                },
-            ) ?: false
+                    },
+                    onError = { tag, message ->
+                        if (tag.startsWith("$generation/") &&
+                            generation == voicePlaybackGeneration &&
+                            isVoiceTurnCurrent(op)
+                        ) {
+                            update {
+                                it.copy(
+                                    voicePhase = phaseAfterPlayback(),
+                                    voicePlaybackTurnId = null,
+                                    voiceError = message,
+                                )
+                            }
+                        }
+                    },
+                ) ?: false
+            }
             if (started != true && isVoiceTurnCurrent(op) && generation == voicePlaybackGeneration) {
                 update {
                     it.copy(
@@ -3965,6 +4093,9 @@ class AppViewModel internal constructor(
     private fun stopVoicePlaybackInternal() {
         voicePlaybackGeneration += 1
         voiceServices?.player?.stop()
+        videoController?.stopPromptPlaybackAndSeal { rec, notice ->
+            updateVideoRecordingState(rec, notice)
+        }
     }
 
     fun startVoiceRecording(sessionId: String) {
@@ -3978,7 +4109,7 @@ class AppViewModel internal constructor(
         }
         val detail = state.value.interviewDetail?.takeIf { it.session_id == sessionId } ?: return
         val turn = detail.current_turn
-        if (detail.mode != "voice" || detail.status != "active" || turn == null ||
+        if (!isSpeechMode(detail.mode) || detail.status != "active" || turn == null ||
             detail.phase != "awaiting_answer"
         ) {
             notify("当前没有可录音的语音回合，请刷新")
@@ -4009,12 +4140,37 @@ class AppViewModel internal constructor(
         val takeId = UUID.randomUUID().toString()
         val file = services.takes.file(account, sessionId, turn.turn_id, takeId)
         val fixture = services.fixtureProvider()
+        val isVideoMode = detail.mode == "video" && videoController != null
+        if (isVideoMode) {
+            val manifest = videoRecords?.readManifest(account, sessionId, turn.question_id)
+            val segKind = when {
+                turn.kind == "follow_up" -> VideoSegmentKind.ANSWER_FOLLOW_UP
+                manifest?.segments?.any { it.kind == VideoSegmentKind.ANSWER_MAIN } == true ->
+                    VideoSegmentKind.ANSWER_RERECORD
+                else -> VideoSegmentKind.ANSWER_MAIN
+            }
+            recorder.setPcmTap { pcm, len -> videoController?.feedMicPcm16k(pcm, len) }
+            videoController?.beginAnswerSegment(
+                questionCtx = toVideoQuestionContext(account, detail, turn),
+                kind = segKind,
+                takeId = takeId,
+                onRecordingChanged = { rec, notice -> updateVideoRecordingState(rec, notice) },
+            )
+        } else {
+            recorder.setPcmTap(null)
+        }
         val started = if (fixture != null) {
             recorder.startFromFixture(file, fixture)
         } else {
             recorder.start(file)
         }
         if (!started.ok) {
+            if (isVideoMode) {
+                recorder.setPcmTap(null)
+                videoController?.endAnswerSegment(interrupted = true) { rec, notice ->
+                    updateVideoRecordingState(rec, notice)
+                }
+            }
             update {
                 it.copy(
                     voicePhase = VoicePhase.ERROR,
@@ -4109,7 +4265,14 @@ class AppViewModel internal constructor(
                     state.value.interviewDetail?.session_id == sessionId &&
                     state.value.interviewDetail?.current_turn?.turn_id == turnId
 
-            val stop = withContext(ioDispatcher) { recorder.stop(interrupted) }
+            val stop = withContext(ioDispatcher) {
+                recorder.setPcmTap(null)
+                val result = recorder.stop(interrupted)
+                videoController?.endAnswerSegment(interrupted = result.interrupted) { rec, notice ->
+                    updateVideoRecordingState(rec, notice)
+                }
+                result
+            }
             android.util.Log.i("M3VoiceFlow", "recorder stop file=${stop.file?.name} bytes=${stop.byteLength} error=${stop.error}")
             if (!stillThisRecording()) {
                 android.util.Log.w("M3VoiceFlow", "recorder stop superseded take=${stop.file?.name}")
@@ -4663,6 +4826,7 @@ class AppViewModel internal constructor(
     }
 
     fun submitVoiceReview(sessionId: String) {
+        stopVoicePlaybackInternal()
         val detail = state.value.interviewDetail?.takeIf { it.session_id == sessionId } ?: return
         val turn = detail.current_turn ?: return
         val transcript = state.value.voiceDraft?.transcript ?: return
@@ -4726,6 +4890,12 @@ class AppViewModel internal constructor(
     }
 
     fun useVoiceTextFallback() {
+        val account = accountId
+        val detail = state.value.interviewDetail
+        val turn = detail?.current_turn
+        if (account != null && detail != null && detail.mode == "video") {
+            recordVideoQuestionIssue(account, detail, turn, "本回合改用文字回答，录像片段不完整")
+        }
         update { it.copy(voiceTextFallback = true, voicePhase = VoicePhase.IDLE) }
     }
 
@@ -5151,6 +5321,8 @@ class AppViewModel internal constructor(
             Screen.Profile -> "profile"
             is Screen.InterviewRoom -> RestoreJobService.SCREEN_INTERVIEW
             is Screen.InterviewReport -> RestoreJobService.SCREEN_INTERVIEW
+            is Screen.VideoReplay -> "video_replay"
+            Screen.LocalVideoManager -> "local_video_manager"
         }
         val preparationId = when (screen) {
             is Screen.Setup -> screen.preparationId
@@ -5160,9 +5332,8 @@ class AppViewModel internal constructor(
             is Screen.Templates -> screen.preparationId
             is Screen.Match -> screen.preparationId
             is Screen.PlanHub -> screen.preparationId
-            Screen.PlanList, Screen.InterviewHistory, Screen.Profile -> null
-            is Screen.InterviewRoom -> null
-            is Screen.InterviewReport -> null
+            Screen.PlanList, Screen.InterviewHistory, Screen.Profile, Screen.LocalVideoManager -> null
+            is Screen.InterviewRoom, is Screen.InterviewReport, is Screen.VideoReplay -> null
             else -> state.value.preparation?.id
         }
         val materialId = when (screen) {
@@ -5173,11 +5344,13 @@ class AppViewModel internal constructor(
         val interviewSessionId = when (screen) {
             is Screen.InterviewRoom -> screen.sessionId
             is Screen.InterviewReport -> screen.sessionId
+            is Screen.VideoReplay -> screen.sessionId
             else -> null
         }
         val screenKey = when (screen) {
             is Screen.InterviewRoom -> "interview_room"
             is Screen.InterviewReport -> "interview_report"
+            is Screen.VideoReplay -> "video_replay:${screen.questionId}"
             else -> null
         }
         return RestoreScope(
@@ -5534,6 +5707,15 @@ class AppViewModel internal constructor(
                     }
                     jobWatch.cancel(effect.result.scope.accountId, outcome.job.id)
                     return
+                }
+                outcome.interview?.let { interview ->
+                    if (interview.mode == "video") {
+                        viewModelScope.launch {
+                            val settled = syncVideoQuestionSettlement(effect.result.scope.accountId, interview)
+                            refreshSessionVideos(interview.session_id)
+                            if (settled > 0) refreshAccountVideos()
+                        }
+                    }
                 }
                 outcome.interview?.report_job?.let { summary ->
                     if (summary.state == "queued" || summary.state == "running") {
@@ -5924,13 +6106,349 @@ class AppViewModel internal constructor(
         onCleared()
     }
 
+    // ------------------------------------------------------------ M4 视频面试与本地录像
+
+    private fun isSpeechMode(mode: String?): Boolean = mode == "voice" || mode == "video"
+
+    internal fun modeDisplayName(mode: String): String = when (mode) {
+        "video" -> "视频"
+        "voice" -> "语音"
+        else -> "文字"
+    }
+
+    private fun toVideoQuestionContext(
+        accountId: String,
+        detail: InterviewDetailDto,
+        turn: InterviewTurnDto,
+    ): VideoQuestionContext = VideoQuestionContext(
+        accountId = accountId,
+        sessionId = detail.session_id,
+        questionId = turn.question_id,
+        questionPosition = turn.position,
+        roleId = detail.role_id,
+        level = detail.level,
+        promptPreview = turn.prompt.take(120),
+    )
+
+    private fun updateVideoRecordingState(recording: Boolean, notice: String?) {
+        update { current ->
+            current.copy(
+                videoRecordingSegment = recording,
+                videoRecordingNotice = when {
+                    notice != null -> notice
+                    recording -> null
+                    else -> current.videoRecordingNotice
+                },
+            )
+        }
+    }
+
+    private fun interruptVideoRecordingAsync() {
+        val controller = videoController ?: return
+        if (!state.value.videoRecordingSegment) return
+        voiceServices?.recorder?.setPcmTap(null)
+        viewModelScope.launch(ioDispatcher) {
+            controller.interruptActiveRecording { rec, notice ->
+                updateVideoRecordingState(rec, notice)
+            }
+        }
+    }
+
+    private fun recordVideoQuestionIssue(
+        accountId: String,
+        detail: InterviewDetailDto,
+        turn: InterviewTurnDto?,
+        reason: String,
+    ) {
+        val records = videoRecords ?: return
+        val qId = turn?.question_id ?: return
+        val qCtx = toVideoQuestionContext(accountId, detail, turn)
+        if (videoController != null) {
+            videoController.recordQuestionIssue(qCtx, reason)
+            return
+        }
+        val existing = records.readManifest(accountId, detail.session_id, qId)
+            ?: QuestionStagingManifest(
+                accountId = accountId,
+                sessionId = detail.session_id,
+                questionId = qId,
+                questionPosition = qCtx.questionPosition,
+                roleId = qCtx.roleId,
+                level = qCtx.level,
+                promptPreview = qCtx.promptPreview,
+            )
+        records.writeManifest(
+            existing.copy(
+                hadFailureOrFallback = true,
+                issueNotes = (existing.issueNotes + reason).distinct(),
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    private fun onAccountReadyForVideos(accountId: String) {
+        val records = videoRecords ?: return
+        val ctx = currentRequestContext() ?: return
+        if (ctx.accountId != accountId) return
+        viewModelScope.launch {
+            withContext(ioDispatcher) {
+                records.recoverPendingStaging(accountId, videoAssembler)
+            }
+            if (isAccountCurrent(ctx)) {
+                refreshAccountVideos()
+            }
+        }
+    }
+
+    private suspend fun syncVideoQuestionSettlement(
+        accountId: String,
+        detail: InterviewDetailDto,
+    ): Int {
+        val records = videoRecords ?: return 0
+        if (detail.mode != "video") return 0
+        var settled = 0
+        videoFinalizeMutex.withLock {
+            withContext(ioDispatcher) {
+                val activeQuestionId = if (detail.status == "ended") null else detail.current_turn?.question_id
+                val decidingWithoutTurn = detail.status != "ended" &&
+                    detail.current_turn == null &&
+                    detail.phase == "deciding_follow_up"
+                if (decidingWithoutTurn) return@withContext
+                for ((sessId, questionId) in records.listPendingStagingKeys(accountId)) {
+                    if (sessId != detail.session_id) continue
+                    if (activeQuestionId != null && questionId == activeQuestionId) continue
+                    val manifest = records.readManifest(accountId, sessId, questionId) ?: continue
+                    val finalFile = records.finalVideoFile(accountId, sessId, questionId)
+                    val stageDir = records.stagingDir(accountId, sessId, questionId)
+                    val assembled = videoAssembler.assemble(manifest, stageDir, finalFile)
+                    val existing = records.getQuestionRecord(accountId, sessId, questionId)
+                    records.upsertRecord(
+                        LocalVideoRecord(
+                            accountId = accountId,
+                            sessionId = sessId,
+                            questionId = questionId,
+                            questionPosition = manifest.questionPosition,
+                            roleId = manifest.roleId,
+                            level = manifest.level,
+                            promptPreview = manifest.promptPreview,
+                            filePath = assembled.finalFile?.absolutePath ?: finalFile.absolutePath,
+                            status = assembled.status,
+                            durationMs = assembled.durationMs,
+                            byteLength = assembled.byteLength,
+                            segmentCount = assembled.assembledSegmentCount,
+                            issueReason = assembled.issueReason,
+                            createdAt = existing?.createdAt ?: manifest.updatedAt,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    records.clearStaging(accountId, sessId, questionId)
+                    settled += 1
+                }
+            }
+        }
+        return settled
+    }
+
+    fun markVideoPrecheckPassed(sessionId: String) {
+        update {
+            it.copy(
+                videoPrecheckPassedSessionId = sessionId,
+                videoRecordingNotice = null,
+            )
+        }
+        val detail = state.value.interviewDetail?.takeIf { it.session_id == sessionId } ?: return
+        val turn = detail.current_turn ?: return
+        ensureVoicePrompt(sessionId, turn.turn_id)
+    }
+
+    fun updateVideoCameraStatus(available: Boolean, issue: String?) {
+        update {
+            it.copy(
+                videoCameraAvailable = available,
+                videoCameraIssue = issue,
+            )
+        }
+    }
+
+    fun refreshSessionVideos(sessionId: String) {
+        val records = videoRecords ?: return
+        val ctx = currentRequestContext() ?: return
+        viewModelScope.launch {
+            val list = withContext(ioDispatcher) {
+                records.listForSession(ctx.accountId, sessionId)
+            }
+            if (!isAccountCurrent(ctx)) return@launch
+            update { current ->
+                current.copy(sessionVideoRecords = list.associateBy { it.questionId })
+            }
+        }
+    }
+
+    fun refreshAccountVideos() {
+        val records = videoRecords ?: return
+        val ctx = currentRequestContext() ?: return
+        viewModelScope.launch {
+            val (list, bytes) = withContext(ioDispatcher) {
+                records.listForAccount(ctx.accountId) to records.totalBytesForAccount(ctx.accountId)
+            }
+            if (!isAccountCurrent(ctx)) return@launch
+            update { current ->
+                current.copy(
+                    allLocalVideos = list,
+                    localVideosTotalBytes = bytes,
+                )
+            }
+        }
+    }
+
+    fun openVideoReplay(sessionId: String, questionId: String) {
+        refreshSessionVideos(sessionId)
+        push(Screen.VideoReplay(sessionId, questionId))
+    }
+
+    fun remainingVideoPromptReplays(turnId: String?): Int {
+        if (turnId == null) return 0
+        val used = state.value.videoPromptReplaysByTurn[turnId] ?: 0
+        return (MAX_VIDEO_PROMPT_REPLAYS - used).coerceAtLeast(0)
+    }
+
+    fun replayVideoPrompt(sessionId: String, turnId: String) {
+        val phase = state.value.voicePhase
+        if (phase in setOf(
+                VoicePhase.RECORDING,
+                VoicePhase.PLAYING,
+                VoicePhase.TTS_LOADING,
+                VoicePhase.LOADING,
+                VoicePhase.UPLOADING,
+                VoicePhase.TRANSCRIBING,
+                VoicePhase.SUBMITTING,
+            )
+        ) {
+            return
+        }
+        val used = state.value.videoPromptReplaysByTurn[turnId] ?: 0
+        if (used >= MAX_VIDEO_PROMPT_REPLAYS) return
+        update {
+            it.copy(videoPromptReplaysByTurn = it.videoPromptReplaysByTurn + (turnId to (used + 1)))
+        }
+        playVoiceSegment(sessionId, "turn", turnId)
+    }
+
+    fun restartVideoRecording(sessionId: String) {
+        if (state.value.voicePhase != VoicePhase.RECORDING) {
+            startVoiceRecording(sessionId)
+            return
+        }
+        val services = voiceServices ?: return
+        val recorder = services.recorder ?: return
+        val account = accountId ?: return
+        val turnId = state.value.voiceTurnId ?: return
+        if (voiceStopJob?.isActive == true) return
+        val restartGeneration = ++voiceOperationGeneration
+        voiceTimerJob?.cancel()
+        voiceTimerJob = null
+        update { it.copy(voicePhase = VoicePhase.LOADING, voiceError = null) }
+        val job = viewModelScope.launch {
+            withContext(ioDispatcher) {
+                recorder.setPcmTap(null)
+                val stopped = recorder.stop(interrupted = false)
+                videoController?.endAnswerSegment(interrupted = stopped.interrupted) { rec, notice ->
+                    updateVideoRecordingState(rec, notice)
+                }
+                stopped.file?.delete()
+                services.takes.clear(account, sessionId, turnId, stopped.file?.nameWithoutExtension)
+            }
+            if (voiceOperationGeneration != restartGeneration || accountId != account) return@launch
+            if (state.value.interviewDetail?.session_id != sessionId ||
+                state.value.interviewDetail?.current_turn?.turn_id != turnId
+            ) {
+                return@launch
+            }
+            update { it.copy(voicePhase = VoicePhase.IDLE, voiceError = null) }
+            startVoiceRecording(sessionId)
+        }
+        voiceStopJob = job
+        job.invokeOnCompletion { if (voiceStopJob === job) voiceStopJob = null }
+    }
+
+    fun openLocalVideoManager() {
+        refreshAccountVideos()
+        push(Screen.LocalVideoManager)
+    }
+
+    fun deleteQuestionVideo(sessionId: String, questionId: String) {
+        val records = videoRecords ?: return
+        val ctx = currentRequestContext() ?: return
+        viewModelScope.launch {
+            val removed = withContext(ioDispatcher) {
+                records.deleteQuestion(ctx.accountId, sessionId, questionId)
+            }
+            if (!isAccountCurrent(ctx)) return@launch
+            if (removed) {
+                refreshSessionVideos(sessionId)
+                refreshAccountVideos()
+                showInfo("已删除本题本地录像（云端报告与已导出到相册的副本不受影响）")
+            } else {
+                notify("删除本地录像失败", isError = true)
+            }
+        }
+    }
+
+    fun deleteSessionVideos(sessionId: String) {
+        val records = videoRecords ?: return
+        val ctx = currentRequestContext() ?: return
+        viewModelScope.launch {
+            val removed = withContext(ioDispatcher) {
+                records.deleteSession(ctx.accountId, sessionId)
+            }
+            if (!isAccountCurrent(ctx)) return@launch
+            if (removed) {
+                refreshSessionVideos(sessionId)
+                refreshAccountVideos()
+                showInfo("已删除本场本地录像（云端报告与已导出到相册的副本不受影响）")
+            } else {
+                notify("删除本场录像失败", isError = true)
+            }
+        }
+    }
+
+    fun clearAllAccountVideos() {
+        val records = videoRecords ?: return
+        val ctx = currentRequestContext() ?: return
+        viewModelScope.launch {
+            val cleared = withContext(ioDispatcher) {
+                records.clearAccount(ctx.accountId)
+            }
+            if (!isAccountCurrent(ctx)) return@launch
+            if (cleared) {
+                update {
+                    it.copy(
+                        sessionVideoRecords = emptyMap(),
+                        allLocalVideos = emptyList(),
+                        localVideosTotalBytes = 0L,
+                        message = UiMessage(
+                            "已清空当前账号全部本地录像（云端报告与已导出到相册的副本不受影响）",
+                            isError = false,
+                        ),
+                    )
+                }
+            } else {
+                notify("清空本地录像失败", isError = true)
+            }
+        }
+    }
+
     override fun onCleared() {
+        voiceServices?.recorder?.setPcmTap(null)
+        videoController?.stopStage()
         jobWatch.cancelAll()
         api.close()
         super.onCleared()
     }
 
     companion object {
+        const val MAX_VIDEO_PROMPT_REPLAYS = 2
+
         fun factory(application: Application): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")

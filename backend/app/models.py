@@ -444,7 +444,7 @@ class InterviewSession(Base):
             "started_at",
             "id",
         ),
-        CheckConstraint("mode in ('text','voice')", name="ck_interview_mode"),
+        CheckConstraint("mode in ('text','voice','video')", name="ck_interview_mode"),
         CheckConstraint("level in ('intern','junior')", name="ck_interview_level"),
         CheckConstraint("status in ('active','paused','ended')", name="ck_interview_status"),
         CheckConstraint(

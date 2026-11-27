@@ -2274,7 +2274,8 @@
           "type": "string",
           "enum": [
             "text",
-            "voice"
+            "voice",
+            "video"
           ],
           "default": "text"
         },
@@ -2304,7 +2305,8 @@
           "type": "string",
           "enum": [
             "text",
-            "voice"
+            "voice",
+            "video"
           ]
         }
       },
@@ -2750,7 +2752,8 @@
           "type": "string",
           "enum": [
             "text",
-            "voice"
+            "voice",
+            "video"
           ]
         },
         "status": {
@@ -2965,7 +2968,8 @@
           "type": "string",
           "enum": [
             "text",
-            "voice"
+            "voice",
+            "video"
           ]
         },
         "status": {
@@ -3415,6 +3419,15 @@
             "intern",
             "junior"
           ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "text",
+            "voice",
+            "video"
+          ],
+          "default": "text"
         },
         "material_versions": {
           "type": "array",

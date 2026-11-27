@@ -376,6 +376,7 @@ fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
     var showConsent by rememberSaveable { mutableStateOf(false) }
     var showInterviewConsent by rememberSaveable { mutableStateOf(false) }
     var showVoiceConsent by rememberSaveable { mutableStateOf(false) }
+    var showVideoConsent by rememberSaveable { mutableStateOf(false) }
     val prep = state.preparation?.takeIf { it.id == preparationId }
     val plan = state.plan?.takeIf { it.preparation_id == preparationId }
     val materialsReady = prep != null && prep.resume_snapshot_id != null && prep.jd_snapshot_id != null
@@ -599,10 +600,10 @@ fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
                         val voiceAvailable = state.voiceConfig?.available == true
                         Text(
                             if (existing == null) {
-                                "语音场会先把题干播报给你，录音最多 120 秒；停止后核对转写再提交。" +
-                                    "录音会发送给配置的语音服务转写，文字追问与评分沿用原服务。"
+                                "可选数字人视频、语音或文字场。视频场会在本机合成带字幕的数字人与自拍回看录像（仅存本机，不上传也不评价表情仪态）；" +
+                                    "语音与视频场的录音会发送给配置的语音服务转写，文字追问与评分沿用原服务。"
                             } else {
-                                "本计划已有一场${if (existing.mode == "voice") "语音" else "文字"}面试：" +
+                                "本计划已有一场${vm.modeDisplayName(existing.mode)}面试：" +
                                     "${existing.status} · 已答 ${existing.answered_main_count}/${existing.main_question_count}。" +
                                     "同计划只保留原场，不会静默复制或转换模式。"
                             },
@@ -621,6 +622,12 @@ fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
                             existing == null -> {
                                 if (voiceAvailable) {
                                     PrimaryAction(
+                                        text = "开始视频面试（数字人）",
+                                        enabled = !state.loading,
+                                        onClick = { showVideoConsent = true },
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    SecondaryAction(
                                         text = "开始语音面试",
                                         enabled = !state.loading,
                                         onClick = { showVoiceConsent = true },
@@ -635,7 +642,7 @@ fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
                                 if (!voiceAvailable) {
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "语音服务未配置或不可用；文字面试仍可正常使用。",
+                                        "语音与视频服务未配置或不可用；文字面试仍可正常使用。",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -646,14 +653,14 @@ fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
                                 onClick = { vm.openInterviewReport(existing.session_id) },
                             )
                             else -> PrimaryAction(
-                                text = "继续${if (existing.mode == "voice") "语音" else "文字"}面试",
+                                text = "继续${vm.modeDisplayName(existing.mode)}面试",
                                 onClick = { vm.openInterview(existing.session_id) },
                             )
                         }
-                        if (existing != null && existing.mode == "text" && voiceAvailable) {
+                        if (existing != null && existing.mode != "video" && voiceAvailable) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "如需要语音场，请先基于当前材料重新制定并确认一个新计划；不会复制本场。",
+                                "如需要切换其他面试模式，请先基于当前材料重新制定并确认一个新计划；不会复制本场。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -716,6 +723,21 @@ fun PlanHubScreen(vm: AppViewModel, state: AppState, preparationId: String) {
                 vm.startInterviewForPlan(preparationId, plan, mode = "voice")
             },
             onDismiss = { showVoiceConsent = false },
+        )
+    }
+
+    if (showVideoConsent && plan != null) {
+        ConsentDialog(
+            title = "确认开始本场数字人视频面试？",
+            body = "1. 题干由语音服务合成播报，你的录音会外发给语音服务做整段转写，核对确认提交后进入追问与评分。\n" +
+                "2. 前置摄像头自拍与数字人合帧录像仅保存在本机应用私有目录，绝不上传服务端；报告不对表情、视线、仪态、口音或音色评分。\n" +
+                "3. 同计划只保留一场，结束后可在本机逐题回看或手动导出到系统相册。",
+            confirmLabel = "同意并进入视频面试",
+            onConfirm = {
+                showVideoConsent = false
+                vm.startInterviewForPlan(preparationId, plan, mode = "video")
+            },
+            onDismiss = { showVideoConsent = false },
         )
     }
 }

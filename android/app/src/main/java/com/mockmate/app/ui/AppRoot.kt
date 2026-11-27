@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.mockmate.app.core.video.VideoRecordStatus
 import com.mockmate.app.ui.components.BrandMark
 import com.mockmate.app.ui.components.LoadingRow
 import com.mockmate.app.ui.components.MessageToast
@@ -47,6 +49,7 @@ import com.mockmate.app.ui.screens.InterviewHistoryScreen
 import com.mockmate.app.ui.screens.InterviewReportScreen
 import com.mockmate.app.ui.screens.InterviewRoomScreen
 import com.mockmate.app.ui.screens.LibraryScreen
+import com.mockmate.app.ui.screens.LocalVideoManagerScreen
 import com.mockmate.app.ui.screens.MatchScreen
 import com.mockmate.app.ui.screens.PlanHubScreen
 import com.mockmate.app.ui.screens.PlanListScreen
@@ -55,6 +58,7 @@ import com.mockmate.app.ui.screens.ProfileScreen
 import com.mockmate.app.ui.screens.ReviewScreen
 import com.mockmate.app.ui.screens.SetupScreen
 import com.mockmate.app.ui.screens.TemplatesScreen
+import com.mockmate.app.ui.screens.VideoReplayScreen
 import com.mockmate.app.ui.theme.AppearanceMode
 import com.mockmate.app.ui.theme.MockMateTheme
 
@@ -94,7 +98,8 @@ private fun AppContent(
     val state by vm.state
     val top = state.stack.last()
     val keyboardVisible = keyboardVisible()
-    val selectedTab = top.mainTab?.takeUnless { state.booting || keyboardVisible }
+    val inFullScreenVideo = top is Screen.InterviewRoom && state.interviewDetail?.mode == "video"
+    val selectedTab = top.mainTab?.takeUnless { state.booting || keyboardVisible || inFullScreenVideo }
     BackHandler(enabled = state.stack.size > 1) { vm.back() }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -121,16 +126,29 @@ private fun AppContent(
                         is Screen.PlanHub -> PlanHubScreen(vm, state, top.preparationId)
                         is Screen.InterviewHistory -> InterviewHistoryScreen(vm, state)
                         Screen.Profile -> state.account?.let { account ->
+                            LaunchedEffect(account.id) {
+                                vm.refreshAccountVideos()
+                            }
+                            val playableCount = remember(state.allLocalVideos) {
+                                state.allLocalVideos.count {
+                                    it.status == VideoRecordStatus.COMPLETE || it.status == VideoRecordStatus.PARTIAL
+                                }
+                            }
                             ProfileScreen(
                                 account = account,
                                 appearance = appearance,
                                 onAppearanceChange = onAppearanceChange,
                                 onSignOut = vm::logout,
                                 onError = { vm.notify(it) },
+                                localVideoCount = playableCount,
+                                localVideoBytes = state.localVideosTotalBytes,
+                                onOpenLocalVideos = vm::openLocalVideoManager,
                             )
                         }
                         is Screen.InterviewRoom -> InterviewRoomScreen(vm, state, top.sessionId)
                         is Screen.InterviewReport -> InterviewReportScreen(vm, state, top.sessionId)
+                        is Screen.VideoReplay -> VideoReplayScreen(vm, state, top.sessionId, top.questionId)
+                        Screen.LocalVideoManager -> LocalVideoManagerScreen(vm, state)
                     }
                     if (state.message != null || state.ongoingStatus != null) {
                         Column(

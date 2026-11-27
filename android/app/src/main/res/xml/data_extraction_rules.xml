@@ -3,9 +3,13 @@
     <cloud-backup>
         <exclude domain="file" path="voice" />
         <exclude domain="cache" path="voice-speech" />
+        <exclude domain="file" path="videos" />
+        <exclude domain="sharedpref" path="mockmate_video_records.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="voice" />
         <exclude domain="cache" path="voice-speech" />
+        <exclude domain="file" path="videos" />
+        <exclude domain="sharedpref" path="mockmate_video_records.xml" />
     </device-transfer>
 </data-extraction-rules>

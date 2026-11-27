@@ -552,14 +552,14 @@ class DuplicateReviewOutput(ContractModel):
 class StartInterviewInput(ContractModel):
     plan_revision: int = Field(ge=1)
     external_processing_consent: bool
-    mode: Literal["text", "voice"] = "text"
+    mode: Literal["text", "voice", "video"] = "text"
     audio_processing_consent: bool = False
 
 
 class InterviewStartReceipt(ContractModel):
     session_id: uuid.UUID
     revision: int = Field(ge=1)
-    mode: Literal["text", "voice"] = "text"
+    mode: Literal["text", "voice", "video"] = "text"
 
 
 class InterviewAnswerInput(ContractModel):
@@ -643,7 +643,7 @@ class InterviewDetail(ContractModel):
     preparation_id: uuid.UUID
     role_id: str = Field(min_length=1)
     level: Literal["intern", "junior"]
-    mode: Literal["text", "voice"]
+    mode: Literal["text", "voice", "video"]
     status: Literal["active", "paused", "ended"]
     phase: Literal["awaiting_answer", "deciding_follow_up", "closed"]
     revision: int = Field(ge=1)
@@ -682,7 +682,7 @@ class InterviewHistoryItem(ContractModel):
     preparation_id: uuid.UUID
     role_id: str = Field(min_length=1)
     level: Literal["intern", "junior"]
-    mode: Literal["text", "voice"] = "text"
+    mode: Literal["text", "voice", "video"] = "text"
     status: Literal["active", "paused", "ended"]
     started_at: datetime
     ended_at: datetime | None = None
@@ -757,6 +757,7 @@ class InterviewReport(ContractModel):
     session_id: uuid.UUID
     role_id: str = Field(min_length=1)
     level: Literal["intern", "junior"]
+    mode: Literal["text", "voice", "video"] = "text"
     material_versions: list[InterviewMaterialVersion] = Field(min_length=2)
     quality: Literal["full", "partial", "no_answers", "unscored"]
     rubric_policy_version: str = Field(min_length=1)

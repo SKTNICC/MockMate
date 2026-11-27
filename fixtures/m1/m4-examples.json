@@ -1,0 +1,493 @@
+{
+  "test_only": true,
+  "video_start_request": {
+    "plan_revision": 2,
+    "external_processing_consent": true,
+    "mode": "video",
+    "audio_processing_consent": true
+  },
+  "video_start_created": {
+    "session_id": "00000000-0000-4000-8000-000000000970",
+    "revision": 1,
+    "mode": "video"
+  },
+  "video_start_reopened_text": {
+    "session_id": "00000000-0000-4000-8000-000000000970",
+    "revision": 7,
+    "mode": "text"
+  },
+  "video_detail_active": {
+    "session_id": "00000000-0000-4000-8000-000000000970",
+    "plan_id": "00000000-0000-4000-8000-000000000971",
+    "preparation_id": "00000000-0000-4000-8000-000000000972",
+    "role_id": "java-backend",
+    "level": "intern",
+    "mode": "video",
+    "status": "active",
+    "phase": "awaiting_answer",
+    "revision": 4,
+    "started_at": "2026-11-16T00:00:00Z",
+    "ended_at": null,
+    "end_reason": null,
+    "plan_summary": {
+      "plan_id": "00000000-0000-4000-8000-000000000951",
+      "main_question_count": 6,
+      "source_counts": {
+        "bank": 3,
+        "generated": 3
+      },
+      "material_versions": [
+        {
+          "kind": "resume",
+          "snapshot_id": "00000000-0000-4000-8000-000000000001",
+          "material_id": "00000000-0000-4000-8000-000000000101",
+          "title": "虚构学生简历（无工作经历）",
+          "source_revision": 1
+        },
+        {
+          "kind": "jd",
+          "snapshot_id": "00000000-0000-4000-8000-000000000002",
+          "material_id": "00000000-0000-4000-8000-000000000102",
+          "title": "内置JD开发样例",
+          "source_revision": 1
+        }
+      ],
+      "sample_only": true
+    },
+    "opening_text": "本次视频模拟面试共 6 道主问题，题库与现场生成各 3 道。画面仅在手机本地合成保存，绝不上传服务端。",
+    "closing_text": null,
+    "current_main_position": 1,
+    "answered_main_count": 1,
+    "skipped_main_count": 0,
+    "current_turn": {
+      "turn_id": "00000000-0000-4000-8000-000000000955",
+      "question_id": "00000000-0000-4000-8000-000000000953",
+      "position": 1,
+      "kind": "follow_up",
+      "prompt": "你提到先检查相同键是否存在，能进一步说明判断依据和适用边界吗？",
+      "status": "pending",
+      "answer": null
+    },
+    "allowed_actions": [
+      "pause",
+      "finish",
+      "answer",
+      "skip"
+    ],
+    "transcript": [
+      {
+        "turn_id": "00000000-0000-4000-8000-000000000954",
+        "question_id": "00000000-0000-4000-8000-000000000953",
+        "position": 1,
+        "kind": "main",
+        "prompt": "图书查询接口使用 HashMap 时，怎样区分不存在的键与键对应空值？",
+        "status": "answered",
+        "answer": {
+          "answer_id": "00000000-0000-4000-8000-000000000956",
+          "text": "我先检查相同键是否存在，再决定更新还是插入。",
+          "submitted_at": "2026-11-16T00:00:00Z",
+          "input_source": "asr_corrected",
+          "audio_asset_id": "00000000-0000-4000-8000-000000000960",
+          "transcript_revision": 1
+        }
+      },
+      {
+        "turn_id": "00000000-0000-4000-8000-000000000955",
+        "question_id": "00000000-0000-4000-8000-000000000953",
+        "position": 1,
+        "kind": "follow_up",
+        "prompt": "你提到先检查相同键是否存在，能进一步说明判断依据和适用边界吗？",
+        "status": "pending",
+        "answer": null
+      }
+    ],
+    "follow_up_job": {
+      "id": "00000000-0000-4000-8000-000000000962",
+      "state": "succeeded",
+      "attempt": 1,
+      "retryable": false,
+      "error_code": null
+    },
+    "report_job": null,
+    "report_state": "not_requested"
+  },
+  "video_history": {
+    "items": [
+      {
+        "session_id": "00000000-0000-4000-8000-000000000970",
+        "plan_id": "00000000-0000-4000-8000-000000000971",
+        "preparation_id": "00000000-0000-4000-8000-000000000972",
+        "role_id": "java-backend",
+        "level": "intern",
+        "mode": "video",
+        "status": "active",
+        "started_at": "2026-11-16T00:00:00Z",
+        "ended_at": null,
+        "end_reason": null,
+        "main_question_count": 6,
+        "answered_main_count": 1,
+        "report_state": "not_requested"
+      }
+    ],
+    "next_cursor": null
+  },
+  "video_report_full": {
+    "report_id": "00000000-0000-4000-8000-000000000940",
+    "session_id": "00000000-0000-4000-8000-000000000970",
+    "role_id": "java-backend",
+    "level": "intern",
+    "material_versions": [
+      {
+        "kind": "resume",
+        "snapshot_id": "00000000-0000-4000-8000-000000000001",
+        "material_id": "00000000-0000-4000-8000-000000000101",
+        "title": "虚构学生简历（无工作经历）",
+        "source_revision": 1
+      },
+      {
+        "kind": "jd",
+        "snapshot_id": "00000000-0000-4000-8000-000000000002",
+        "material_id": "00000000-0000-4000-8000-000000000102",
+        "title": "内置JD开发样例",
+        "source_revision": 1
+      }
+    ],
+    "rubric_policy_version": "m2-rubric-policy-v1",
+    "created_at": "2026-11-16T00:00:00Z",
+    "end_reason": "completed",
+    "coverage": {
+      "planned": 2,
+      "presented": 2,
+      "answered": 2,
+      "skipped": 0,
+      "unanswered": 0,
+      "not_reached": 0,
+      "scored": 2,
+      "bank_planned": 1,
+      "bank_answered": 1,
+      "generated_planned": 1,
+      "generated_answered": 1,
+      "follow_up_presented": 1,
+      "follow_up_answered": 1
+    },
+    "quality": "full",
+    "strengths": [
+      {
+        "question_id": "00000000-0000-4000-8000-000000000912",
+        "position": 1,
+        "dimension_id": "accuracy",
+        "text": "1. 准确性：原话说明了先查后写的顺序。",
+        "evidence": [
+          {
+            "answer_id": "00000000-0000-4000-8000-000000000920",
+            "quote": "我先检查相同键是否存在"
+          }
+        ]
+      }
+    ],
+    "improvements": [
+      {
+        "question_id": "00000000-0000-4000-8000-000000000912",
+        "position": 1,
+        "dimension_id": "accuracy",
+        "text": "1. 准确性：原话说明了先查后写的顺序。",
+        "evidence": [
+          {
+            "answer_id": "00000000-0000-4000-8000-000000000920",
+            "quote": "我先检查相同键是否存在"
+          }
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "question_id": "00000000-0000-4000-8000-000000000912",
+        "position": 1,
+        "source": "bank",
+        "outcome": "answered",
+        "prompt": "图书查询接口使用 HashMap 时，怎样区分不存在的键与键对应空值？",
+        "bank_version": 1,
+        "turns": [
+          {
+            "turn_id": "00000000-0000-4000-8000-000000000910",
+            "question_id": "00000000-0000-4000-8000-000000000912",
+            "position": 1,
+            "kind": "main",
+            "prompt": "图书查询接口使用 HashMap 时，怎样区分不存在的键与键对应空值？",
+            "status": "answered",
+            "answer": {
+              "answer_id": "00000000-0000-4000-8000-000000000920",
+              "text": "我先检查相同键是否存在，再决定更新还是插入。",
+              "submitted_at": "2026-11-16T00:00:00Z",
+              "input_source": "text",
+              "audio_asset_id": null,
+              "transcript_revision": null
+            }
+          },
+          {
+            "turn_id": "00000000-0000-4000-8000-000000000911",
+            "question_id": "00000000-0000-4000-8000-000000000912",
+            "position": 1,
+            "kind": "follow_up",
+            "prompt": "你提到先检查相同键是否存在，能进一步说明判断依据和适用边界吗？",
+            "status": "answered",
+            "answer": {
+              "answer_id": "00000000-0000-4000-8000-000000000921",
+              "text": "这个判断依赖单线程访问；共享读写时需要外部同步。",
+              "submitted_at": "2026-11-16T00:00:00Z",
+              "input_source": "text",
+              "audio_asset_id": null,
+              "transcript_revision": null
+            }
+          }
+        ],
+        "assessment_trust": "reviewed",
+        "rubric_version": "m1-explanation@1",
+        "question_score": 70,
+        "dimensions": [
+          {
+            "dimension_id": "accuracy",
+            "name": "准确性",
+            "weight": 0.4,
+            "verdict": "scored",
+            "score": 3,
+            "evidence": [
+              {
+                "answer_id": "00000000-0000-4000-8000-000000000920",
+                "quote": "我先检查相同键是否存在"
+              }
+            ],
+            "explanation": "原话说明了先查后写的顺序。",
+            "improvement": "补充空值契约的具体例子。"
+          },
+          {
+            "dimension_id": "reasoning",
+            "name": "推理与边界",
+            "weight": 0.35,
+            "verdict": "scored",
+            "score": 3,
+            "evidence": [
+              {
+                "answer_id": "00000000-0000-4000-8000-000000000921",
+                "quote": "共享读写时需要外部同步"
+              }
+            ],
+            "explanation": "追问回答补充了共享访问边界。",
+            "improvement": "说明同步方案的选择依据。"
+          },
+          {
+            "dimension_id": "verification",
+            "name": "验证思路",
+            "weight": 0.25,
+            "verdict": "scored",
+            "score": 2,
+            "evidence": [
+              {
+                "answer_id": "00000000-0000-4000-8000-000000000920",
+                "quote": "再决定更新还是插入"
+              }
+            ],
+            "explanation": "提到检查但缺少可执行样例。",
+            "improvement": "给出缺失键与空值两组输入。"
+          },
+          {
+            "dimension_id": "expression_structure",
+            "name": "表达结构",
+            "weight": 0.0001,
+            "verdict": "scored",
+            "score": 3,
+            "evidence": [
+              {
+                "answer_id": "00000000-0000-4000-8000-000000000920",
+                "quote": "我先检查相同键是否存在"
+              }
+            ],
+            "explanation": "按步骤组织。",
+            "improvement": "每个结论后补一句边界。"
+          }
+        ],
+        "follow_up_outcome": "asked"
+      }
+    ],
+    "mode": "video"
+  },
+  "report_legacy_without_mode": {
+    "report_id": "00000000-0000-4000-8000-000000000940",
+    "session_id": "00000000-0000-4000-8000-000000000900",
+    "role_id": "java-backend",
+    "level": "intern",
+    "material_versions": [
+      {
+        "kind": "resume",
+        "snapshot_id": "00000000-0000-4000-8000-000000000001",
+        "material_id": "00000000-0000-4000-8000-000000000101",
+        "title": "虚构学生简历（无工作经历）",
+        "source_revision": 1
+      },
+      {
+        "kind": "jd",
+        "snapshot_id": "00000000-0000-4000-8000-000000000002",
+        "material_id": "00000000-0000-4000-8000-000000000102",
+        "title": "内置JD开发样例",
+        "source_revision": 1
+      }
+    ],
+    "rubric_policy_version": "m2-rubric-policy-v1",
+    "created_at": "2026-11-16T00:00:00Z",
+    "end_reason": "completed",
+    "coverage": {
+      "planned": 2,
+      "presented": 2,
+      "answered": 2,
+      "skipped": 0,
+      "unanswered": 0,
+      "not_reached": 0,
+      "scored": 2,
+      "bank_planned": 1,
+      "bank_answered": 1,
+      "generated_planned": 1,
+      "generated_answered": 1,
+      "follow_up_presented": 1,
+      "follow_up_answered": 1
+    },
+    "quality": "full",
+    "strengths": [
+      {
+        "question_id": "00000000-0000-4000-8000-000000000912",
+        "position": 1,
+        "dimension_id": "accuracy",
+        "text": "1. 准确性：原话说明了先查后写的顺序。",
+        "evidence": [
+          {
+            "answer_id": "00000000-0000-4000-8000-000000000920",
+            "quote": "我先检查相同键是否存在"
+          }
+        ]
+      }
+    ],
+    "improvements": [
+      {
+        "question_id": "00000000-0000-4000-8000-000000000912",
+        "position": 1,
+        "dimension_id": "accuracy",
+        "text": "1. 准确性：原话说明了先查后写的顺序。",
+        "evidence": [
+          {
+            "answer_id": "00000000-0000-4000-8000-000000000920",
+            "quote": "我先检查相同键是否存在"
+          }
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "question_id": "00000000-0000-4000-8000-000000000912",
+        "position": 1,
+        "source": "bank",
+        "outcome": "answered",
+        "prompt": "图书查询接口使用 HashMap 时，怎样区分不存在的键与键对应空值？",
+        "bank_version": 1,
+        "turns": [
+          {
+            "turn_id": "00000000-0000-4000-8000-000000000910",
+            "question_id": "00000000-0000-4000-8000-000000000912",
+            "position": 1,
+            "kind": "main",
+            "prompt": "图书查询接口使用 HashMap 时，怎样区分不存在的键与键对应空值？",
+            "status": "answered",
+            "answer": {
+              "answer_id": "00000000-0000-4000-8000-000000000920",
+              "text": "我先检查相同键是否存在，再决定更新还是插入。",
+              "submitted_at": "2026-11-16T00:00:00Z",
+              "input_source": "text",
+              "audio_asset_id": null,
+              "transcript_revision": null
+            }
+          },
+          {
+            "turn_id": "00000000-0000-4000-8000-000000000911",
+            "question_id": "00000000-0000-4000-8000-000000000912",
+            "position": 1,
+            "kind": "follow_up",
+            "prompt": "你提到先检查相同键是否存在，能进一步说明判断依据和适用边界吗？",
+            "status": "answered",
+            "answer": {
+              "answer_id": "00000000-0000-4000-8000-000000000921",
+              "text": "这个判断依赖单线程访问；共享读写时需要外部同步。",
+              "submitted_at": "2026-11-16T00:00:00Z",
+              "input_source": "text",
+              "audio_asset_id": null,
+              "transcript_revision": null
+            }
+          }
+        ],
+        "assessment_trust": "reviewed",
+        "rubric_version": "m1-explanation@1",
+        "question_score": 70,
+        "dimensions": [
+          {
+            "dimension_id": "accuracy",
+            "name": "准确性",
+            "weight": 0.4,
+            "verdict": "scored",
+            "score": 3,
+            "evidence": [
+              {
+                "answer_id": "00000000-0000-4000-8000-000000000920",
+                "quote": "我先检查相同键是否存在"
+              }
+            ],
+            "explanation": "原话说明了先查后写的顺序。",
+            "improvement": "补充空值契约的具体例子。"
+          },
+          {
+            "dimension_id": "reasoning",
+            "name": "推理与边界",
+            "weight": 0.35,
+            "verdict": "scored",
+            "score": 3,
+            "evidence": [
+              {
+                "answer_id": "00000000-0000-4000-8000-000000000921",
+                "quote": "共享读写时需要外部同步"
+              }
+            ],
+            "explanation": "追问回答补充了共享访问边界。",
+            "improvement": "说明同步方案的选择依据。"
+          },
+          {
+            "dimension_id": "verification",
+            "name": "验证思路",
+            "weight": 0.25,
+            "verdict": "scored",
+            "score": 2,
+            "evidence": [
+              {
+                "answer_id": "00000000-0000-4000-8000-000000000920",
+                "quote": "再决定更新还是插入"
+              }
+            ],
+            "explanation": "提到检查但缺少可执行样例。",
+            "improvement": "给出缺失键与空值两组输入。"
+          },
+          {
+            "dimension_id": "expression_structure",
+            "name": "表达结构",
+            "weight": 0.0001,
+            "verdict": "scored",
+            "score": 3,
+            "evidence": [
+              {
+                "answer_id": "00000000-0000-4000-8000-000000000920",
+                "quote": "我先检查相同键是否存在"
+              }
+            ],
+            "explanation": "按步骤组织。",
+            "improvement": "每个结论后补一句边界。"
+          }
+        ],
+        "follow_up_outcome": "asked"
+      }
+    ]
+  }
+}

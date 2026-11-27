@@ -100,8 +100,8 @@ def _turn_for_session(
 
 
 def _require_voice_session(session: InterviewSession) -> None:
-    if session.mode != "voice":
-        raise AppError("INTERVIEW_MODE_TEXT", "该场是文字面试，没有语音草稿")
+    if session.mode not in ("voice", "video"):
+        raise AppError("INTERVIEW_MODE_TEXT", "该场是文字面试，没有语音或视频播报草稿")
 
 
 def _active_draft(

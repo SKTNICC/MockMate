@@ -56,6 +56,7 @@ from app.services import planning
 
 CONSENT_VERSION = "m2-external-processing-v1"
 AUDIO_CONSENT_VERSION = "m3-voice-processing-v1"
+VIDEO_AUDIO_CONSENT_VERSION = "m4-video-processing-v1"
 OPENING_VERSION = "m2-opening-v1"
 CLOSING_VERSION = "m2-closing-v1"
 RUBRIC_POLICY_VERSION = "m2-rubric-policy-v1"
@@ -98,6 +99,14 @@ def _require_text(raw: str) -> str:
 
 def opening_text(main_question_count: int, mode: str = "text") -> str:
     half = main_question_count // 2
+    if mode == "video":
+        return (
+            f"本次数字人视频模拟面试共 {main_question_count} 道主问题，题库与现场生成各 {half} 道。"
+            "你会先看到数字人面试官播报题干，再开始录音；每次回答最多 120 秒，停止后先核对转写再提交。"
+            "数字人与自拍画面只在你的手机本地按题合成保存用于回放，绝不上传服务端。"
+            "播题和识别等待不计入作答时限。每道主问题至多有一次追问；你可以暂停、跳过或提前结束。"
+            "录音与确认提交的文字会由配置的语音和文字 AI 处理；报告仅依据确认提交的文字评分，不评价表情、视线、姿态、口音或音色。"
+        )
     if mode == "voice":
         return (
             f"本次语音模拟面试共 {main_question_count} 道主问题，题库与现场生成各 {half} 道。"
@@ -113,6 +122,11 @@ def opening_text(main_question_count: int, mode: str = "text") -> str:
 
 
 def closing_text(mode: str = "text") -> str:
+    if mode == "video":
+        return (
+            "本次视频面试已结束，问答已锁定。本地按题录像仅保存在当前设备且不上传服务端，可在报告页查看逐题回放。"
+            "报告只依据你确认提交的文字与原话证据生成，不评价表情、视线、姿态、口音、音色或情绪。"
+        )
     if mode == "voice":
         return "本次语音面试已结束，问答已锁定。报告只依据你确认提交的文字与原话证据生成，不评价口音、音色或情绪。"
     return "本次文字面试已结束，问答已锁定。报告会基于你的原话证据生成，可稍后在面试记录中重开。"
@@ -327,19 +341,20 @@ def start_interview(
     if existing is not None:
         return existing, False
 
-    if mode not in ("text", "voice"):
+    if mode not in ("text", "voice", "video"):
         raise AppError("VALIDATION_ERROR", "面试模式不合法", status_code=422)
-    if mode == "voice" and not speech_available:
-        raise AppError("SPEECH_NOT_CONFIGURED", "语音服务未配置，不能开始语音面试", status_code=503)
+    uses_speech = mode in ("voice", "video")
+    if uses_speech and not speech_available:
+        raise AppError("SPEECH_NOT_CONFIGURED", "语音服务未配置，不能开始语音或视频面试", status_code=503)
     if not external_processing_consent:
         raise AppError(
             "CONSENT_REQUIRED",
             "面试会把回答及必要上下文发送给配置的外部模型，需要先确认本场处理说明",
         )
-    if mode == "voice" and not audio_processing_consent:
+    if uses_speech and not audio_processing_consent:
         raise AppError(
             "AUDIO_CONSENT_REQUIRED",
-            "语音面试会把录音发送给配置的语音服务转写，需要单独确认音频处理说明",
+            "语音或视频面试会把录音发送给配置的语音服务转写，需要单独确认音频处理说明",
         )
 
     candidate = db.get(Plan, plan_id)
@@ -448,7 +463,17 @@ def start_interview(
         "closing_version": CLOSING_VERSION,
     }
 
-    opening_version = "m3-opening-voice-v1" if mode == "voice" else OPENING_VERSION
+    opening_version = (
+        "m4-opening-video-v1"
+        if mode == "video"
+        else ("m3-opening-voice-v1" if mode == "voice" else OPENING_VERSION)
+    )
+    uses_speech = mode in ("voice", "video")
+    audio_consent_ver = (
+        VIDEO_AUDIO_CONSENT_VERSION
+        if mode == "video"
+        else (AUDIO_CONSENT_VERSION if mode == "voice" else None)
+    )
     plan_snapshot["opening_version"] = opening_version
     now = utcnow()
     session = InterviewSession(
@@ -468,8 +493,8 @@ def start_interview(
         plan_snapshot=plan_snapshot,
         external_processing_consented_at=now,
         consent_version=CONSENT_VERSION,
-        audio_processing_consented_at=now if mode == "voice" else None,
-        audio_consent_version=AUDIO_CONSENT_VERSION if mode == "voice" else None,
+        audio_processing_consented_at=now if uses_speech else None,
+        audio_consent_version=audio_consent_ver,
         started_at=now,
     )
     db.add(session)
@@ -1689,6 +1714,7 @@ def build_report_payload(
         "session_id": str(session.id),
         "role_id": session.role_id,
         "level": session.level,
+        "mode": session.mode,
         "material_versions": material_versions,
         "quality": quality,
         "rubric_policy_version": rubric_policy_version,
@@ -1860,7 +1886,9 @@ def get_report(
         select(InterviewReport).where(InterviewReport.session_id == session.id)
     ).one_or_none()
     if row is not None:
-        return InterviewReportSchema.model_validate(row.payload)
+        payload = dict(row.payload)
+        payload.setdefault("mode", session.mode)
+        return InterviewReportSchema.model_validate(payload)
     job = db.get(Job, session.report_job_id) if session.report_job_id else None
     if job is None:
         raise AppError("REPORT_NOT_AVAILABLE", "该场次没有可用的报告")

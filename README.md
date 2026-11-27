@@ -13,6 +13,7 @@ Android已接入面搭品牌图标、瓷白浅/深主题、准备/材料/计划/
 - [文档索引](docs/README.md) · [后端说明](backend/README.md) · [Android说明](android/README.md)
 - M3：[交接](docs/M3/M3语音模拟面试开发交接.md) · [验收记录](docs/M3/M3验收记录.md) · [最新独立验收](docs/M3/fixes/acceptance-review/2026-11-20-05-M3第三轮独立验收.md)
 - 接续：[人工验收与交付](docs/M3/M3人工验收与最终交付方案.md) · [人工真机步骤](docs/M3/M3人工真机测试步骤.md)
+- M4（设计阶段，尚未编写代码）：[阶段索引](docs/M4/README.md) · [开发交接](docs/M4/M4数字人视频面试开发交接.md) · [分步任务卡](docs/M4/M4分步开发任务卡.md) · [验收记录](docs/M4/M4验收记录.md)
 
 后端为真实API、数据库和worker。真实DeepSeek文字/ASR/TTS已有受控小样本记录，自动化回归使用明确标识的test provider和合成fixture。2026-11-20独立基线为后端289项、Android JVM164项、契约89 schemas/50 operations/25 vectors。部分真机自动化及120秒录音已有证据，真人六题、耳机/来电、权限和正式双审仍待完成。
 

@@ -63,6 +63,8 @@ import com.mockmate.app.core.network.InterviewHistoryItemDto
 import com.mockmate.app.core.network.InterviewReportDto
 import com.mockmate.app.core.network.InterviewReportQuestionDto
 import com.mockmate.app.core.network.InterviewTurnDto
+import com.mockmate.app.core.video.LocalVideoRecord
+import com.mockmate.app.core.video.VideoRecordStatus
 import com.mockmate.app.ui.AppState
 import com.mockmate.app.ui.AppViewModel
 import com.mockmate.app.ui.ErrorDiagnosticsMapper
@@ -82,20 +84,36 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-private fun interviewStatusLabel(status: String): String = when (status) {
+internal fun interviewStatusLabel(status: String): String = when (status) {
     "active" -> "进行中"
     "paused" -> "已暂停"
     "ended" -> "已结束"
     else -> status
 }
 
-private fun reportStateLabel(state: String): String = when (state) {
+internal fun reportStateLabel(state: String): String = when (state) {
     "not_requested" -> "未生成"
     "pending" -> "生成中"
     "failed" -> "生成失败"
     "ready" -> "已就绪"
     else -> state
 }
+
+internal fun interviewModeChipLabel(mode: String): String = when (mode) {
+    "video" -> "视频场"
+    "voice" -> "语音场"
+    else -> "文字场"
+}
+
+internal fun formatVideoDurationMmSs(durationMs: Long): String {
+    val totalSec = (durationMs / 1000L).coerceAtLeast(0L)
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    return "%02d:%02d".format(min, sec)
+}
+
+internal fun formatVideoSizeMb(bytes: Long): String =
+    String.format(java.util.Locale.US, "%.1f MB", bytes.toDouble() / (1024.0 * 1024.0))
 
 private fun qualityLabel(quality: String): String = when (quality) {
     "full" -> "完整评分"
@@ -146,7 +164,7 @@ fun InterviewHistoryScreen(vm: AppViewModel, state: AppState) {
                 Spacer(Modifier.height(8.dp))
             }
             if (state.interviewHistory.isEmpty() && !state.interviewHistoryLoading) {
-                item { EmptyHint("还没有面试记录。确认计划后可从计划页开始语音或文字面试。") }
+                item { EmptyHint("还没有面试记录。确认计划后可从计划页开始视频、语音或文字面试。") }
             }
             items(state.interviewHistory, key = { it.session_id }) { item ->
                 InterviewHistoryCard(
@@ -186,7 +204,7 @@ private fun InterviewHistoryCard(item: InterviewHistoryItemDto, onOpen: () -> Un
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             StatusChip(interviewStatusLabel(item.status), MaterialTheme.colorScheme.primary)
-            StatusChip(if (item.mode == "voice") "语音场" else "文字场", MaterialTheme.colorScheme.secondary)
+            StatusChip(interviewModeChipLabel(item.mode), MaterialTheme.colorScheme.secondary)
             StatusChip("已答 ${item.answered_main_count}/${item.main_question_count}")
             StatusChip("报告：${reportStateLabel(item.report_state)}", MaterialTheme.colorScheme.secondary)
         }
@@ -209,6 +227,10 @@ private fun InterviewHistoryCard(item: InterviewHistoryItemDto, onOpen: () -> Un
 @Composable
 fun InterviewRoomScreen(vm: AppViewModel, state: AppState, sessionId: String) {
     val detail = state.interviewDetail?.takeIf { it.session_id == sessionId }
+    if (detail?.mode == "video") {
+        VideoInterviewRoomScreen(vm = vm, state = state, sessionId = sessionId, detail = detail)
+        return
+    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -458,7 +480,7 @@ fun InterviewRoomScreen(vm: AppViewModel, state: AppState, sessionId: String) {
 }
 
 @Composable
-private fun TurnCard(turn: InterviewTurnDto) {
+internal fun TurnCard(turn: InterviewTurnDto) {
     val statusText = when (turn.status) {
         "pending" -> "当前待作答"
         "answered" -> "已提交"
@@ -513,7 +535,7 @@ private fun TurnCard(turn: InterviewTurnDto) {
 }
 
 @Composable
-private fun InterviewRecoveryNotice(
+internal fun InterviewRecoveryNotice(
     pendingNotCurrent: Boolean,
     orphanDrafts: List<LocalInterviewDraft>,
     onConfirmPending: () -> Unit,
@@ -546,7 +568,7 @@ private fun InterviewRecoveryNotice(
 }
 
 @Composable
-private fun AnswerCard(
+internal fun AnswerCard(
     detail: InterviewDetailDto,
     turn: InterviewTurnDto,
     text: String,
@@ -629,7 +651,7 @@ private fun AnswerCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VoiceAnswerCard(
+internal fun VoiceAnswerCard(
     state: AppState,
     detail: InterviewDetailDto,
     turn: InterviewTurnDto,
@@ -897,7 +919,7 @@ private fun VoiceAnswerCard(
 }
 
 @Composable
-private fun DecidingCard(vm: AppViewModel, detail: InterviewDetailDto, sessionId: String) {
+internal fun DecidingCard(vm: AppViewModel, detail: InterviewDetailDto, sessionId: String) {
     val job = detail.follow_up_job
     val hasError = job?.error_code != null || job?.state == "failed" || job?.state == "interrupted"
     InfoCard(
@@ -954,7 +976,7 @@ private fun DecidingCard(vm: AppViewModel, detail: InterviewDetailDto, sessionId
 }
 
 @Composable
-private fun EndedCard(vm: AppViewModel, detail: InterviewDetailDto, sessionId: String) {
+internal fun EndedCard(vm: AppViewModel, detail: InterviewDetailDto, sessionId: String) {
     InfoCard(
         title = if (detail.end_reason == "early_finish") "已提前结束" else "面试已收尾",
         subtitle = "报告状态：${reportStateLabel(detail.report_state)}",
@@ -1011,7 +1033,7 @@ private fun EndedCard(vm: AppViewModel, detail: InterviewDetailDto, sessionId: S
 }
 
 @Composable
-private fun InterviewControls(
+internal fun InterviewControls(
     vm: AppViewModel,
     detail: InterviewDetailDto,
     onSkip: () -> Unit,
@@ -1078,6 +1100,8 @@ fun InterviewReportScreen(vm: AppViewModel, state: AppState, sessionId: String) 
                 sessionId = sessionId,
                 onNotify = { message, isError -> vm.notify(message, isError) },
                 contentPadding = padding,
+                videoRecords = state.sessionVideoRecords,
+                onWatchVideo = { questionId -> vm.openVideoReplay(sessionId, questionId) },
             )
         }
     }
@@ -1094,6 +1118,8 @@ internal fun InterviewReportBody(
     listState: LazyListState = rememberLazyListState(),
     answerTextStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     onAnswerLayoutCaptured: ((String, TextLayoutResult) -> Unit)? = null,
+    videoRecords: Map<String, LocalVideoRecord> = emptyMap(),
+    onWatchVideo: ((String) -> Unit)? = null,
 ) {
     val answerRequester = remember { BringIntoViewRequester() }
     var selectedAnswer by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
@@ -1163,12 +1189,21 @@ internal fun InterviewReportBody(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    StatusChip(interviewModeChipLabel(report.mode), MaterialTheme.colorScheme.secondary)
                     StatusChip(qualityLabel(report.quality), MaterialTheme.colorScheme.primary)
                     StatusChip(
                         if (report.end_reason == "early_finish") "提前结束" else "正常收尾",
                         MaterialTheme.colorScheme.secondary,
                     )
                     StatusChip("M2 无整场总分", MaterialTheme.colorScheme.tertiary)
+                }
+                if (report.mode == "video") {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "本场为视频模式：录像仅存本机逐题回看，AI 报告仅基于你确认提交的文字评分，不评价表情或仪态。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 KeyValueRow("岗位", "${report.role_id} · ${levelLabel(report.level)}")
@@ -1252,6 +1287,9 @@ internal fun InterviewReportBody(
                     }
                 },
                 onJump = jumpToEvidence,
+                showVideoSection = report.mode == "video",
+                videoRecord = videoRecords[question.question_id],
+                onWatchVideo = onWatchVideo?.let { callback -> { callback(question.question_id) } },
             )
         }
         item { Spacer(Modifier.height(24.dp)) }
@@ -1315,6 +1353,9 @@ private fun ReportQuestionCard(
     onSelectedAnswerLayout: (String, String?, TextLayoutResult) -> Unit,
     onSelectedAnswerDisposed: (String) -> Unit,
     onJump: (String, String) -> Unit,
+    showVideoSection: Boolean = false,
+    videoRecord: LocalVideoRecord? = null,
+    onWatchVideo: (() -> Unit)? = null,
 ) {
     InfoCard(
         title = "第 ${question.position} 题 · ${if (question.source == "bank") "题库" else "生成"} · ${outcomeLabel(question.outcome)}",
@@ -1370,6 +1411,45 @@ private fun ReportQuestionCard(
         question.follow_up_outcome?.let {
             Spacer(Modifier.height(4.dp))
             Text("追问结果：$it", style = MaterialTheme.typography.labelSmall)
+        }
+        if (showVideoSection) {
+            Spacer(Modifier.height(12.dp))
+            val playableFile = videoRecord?.let { rec ->
+                java.io.File(rec.filePath).takeIf { it.exists() && it.length() > 0L }
+            }
+            when {
+                videoRecord != null &&
+                    videoRecord.status == VideoRecordStatus.COMPLETE &&
+                    playableFile != null -> {
+                    SecondaryAction(
+                        text = "观看本题录像（${formatVideoDurationMmSs(videoRecord.durationMs)} · ${formatVideoSizeMb(videoRecord.byteLength)}）",
+                        enabled = onWatchVideo != null,
+                        onClick = { onWatchVideo?.invoke() },
+                    )
+                }
+                videoRecord != null &&
+                    videoRecord.status == VideoRecordStatus.PARTIAL &&
+                    playableFile != null -> {
+                    Text(
+                        "已保存部分录像片段（${videoRecord.issueReason ?: "录制未完整完成"}）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    SecondaryAction(
+                        text = "观看已保存片段（${formatVideoDurationMmSs(videoRecord.durationMs)} · ${formatVideoSizeMb(videoRecord.byteLength)}）",
+                        enabled = onWatchVideo != null,
+                        onClick = { onWatchVideo?.invoke() },
+                    )
+                }
+                else -> {
+                    Text(
+                        "本地视频不可用（${videoRecord?.issueReason ?: "未录制、已删除或不在当前设备"}）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

@@ -278,7 +278,26 @@ def main():
     assert m3["speech_asset_synthetic"]["synthetic"] is True
     assert api["paths"]["/interviews/{session_id}/turns/{turn_id}/audio"]["post"]["requestBody"]["content"].keys() == {"multipart/form-data"}
     assert api["paths"]["/speech-assets/{speech_asset_id}/content"]["get"]["responses"]["200"]["content"].keys() == {"audio/wav"}
-    print(f"PASS: {len(schema['$defs'])} schemas, {operations} API operations, 4 material snapshots, 6 draft candidates, {len(cases)} rule vectors, M2/M3 examples")
+
+    m4 = read("fixtures/m1/m4-examples.json")
+    assert m4["test_only"] is True
+    validator(schema, "StartInterviewInput").validate(m4["video_start_request"])
+    for name in ("video_start_created", "video_start_reopened_text"):
+        validator(schema, "InterviewStartReceipt").validate(m4[name])
+    validator(schema, "InterviewDetail").validate(m4["video_detail_active"])
+    validator(schema, "InterviewHistory").validate(m4["video_history"])
+    for name in ("video_report_full", "report_legacy_without_mode"):
+        validator(schema, "InterviewReport").validate(m4[name])
+    assert m4["video_detail_active"]["mode"] == "video"
+    assert m4["video_report_full"]["mode"] == "video"
+    assert "mode" not in m4["report_legacy_without_mode"]
+    for name in ("video_detail_active", "video_report_full"):
+        serialized = json.dumps(m4[name], ensure_ascii=False)
+        for forbidden in ("reference_approach", "key_points", "plan_snapshot",
+                          "evaluation", "acceptable_alternatives"):
+            assert forbidden not in serialized, f"{name} 泄露内部字段 {forbidden}"
+
+    print(f"PASS: {len(schema['$defs'])} schemas, {operations} API operations, 4 material snapshots, 6 draft candidates, {len(cases)} rule vectors, M2/M3/M4 examples")
     print("Scope: foundation checks only; no backend, PostgreSQL, Android, human approval or real AI verified.")
 
 
